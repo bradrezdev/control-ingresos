@@ -24,7 +24,7 @@ import { cardsRepo } from "@/db/repositories";
 import { useLiveTransactions } from "@/hooks/useLiveTransactions";
 import { computeCardUsage, referenceDate } from "@/engine/wallet";
 import type { CardInput } from "@/db/schemas";
-import { useWalletView } from "./wallet";
+import type { WalletView } from "./wallet";
 import { ArchiveCardConfirm } from "./sheets/ArchiveCardConfirm";
 import { ArchivedCardsSheet } from "./sheets/ArchivedCardsSheet";
 import { CardDetailSheet } from "./sheets/CardDetailSheet";
@@ -47,10 +47,15 @@ function isoDay(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-export function CardsSheets(): React.JSX.Element | null {
+export function CardsSheets({
+  view,
+  selectCard,
+}: {
+  view: WalletView;
+  selectCard: (id: string | null) => void;
+}): React.JSX.Element | null {
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const { view, selectCard } = useWalletView();
   const transactions = useLiveTransactions();
 
   const sheet = params.get("sheet");
@@ -81,8 +86,7 @@ export function CardsSheets(): React.JSX.Element | null {
     [updateParams],
   );
 
-  const activeCards = useMemo(() => view?.cards ?? [], [view]);
-  const archivedCards = useMemo(() => view?.archived ?? [], [view]);
+  const { cards: activeCards, archived: archivedCards } = view;
   const card = useMemo(
     () => activeCards.find((c) => c.id === id) ?? archivedCards.find((c) => c.id === id),
     [activeCards, archivedCards, id],
@@ -102,11 +106,11 @@ export function CardsSheets(): React.JSX.Element | null {
   }, [card, cardTransactions]);
 
   const payment = useMemo(
-    () => (view?.payments ?? []).find((item) => item.card.id === id) ?? null,
+    () => view.payments.find((item) => item.card.id === id) ?? null,
     [view, id],
   );
 
-  if (sheet === null || view === null) return null;
+  if (sheet === null) return null;
 
   switch (sheet) {
     case "credit":
@@ -191,6 +195,9 @@ export function CardsSheets(): React.JSX.Element | null {
           onClose={close}
           onConfirm={async () => {
             await cardsRepo.archive(card.id);
+            if (card.id === view.selectedCardId) {
+              selectCard(activeCards.find((other) => other.id !== card.id)?.id ?? null);
+            }
             close();
           }}
         />
@@ -204,6 +211,7 @@ export function CardsSheets(): React.JSX.Element | null {
       return (
         <CardFormSheet
           {...(card ? { card } : {})}
+          currency={view.currency}
           existingNames={existingNames}
           onClose={close}
           onSubmit={async (input: CardInput) => {

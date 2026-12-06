@@ -1,12 +1,8 @@
+import type { IncomeSchedule } from "@/db/schemas/settings";
+import type { CardBudgetResult, computeMonthlyPlanning, computeProjectedBalance, computeCategoryAverages } from "@/engine/planning";
 import type { Card, Transaction, FixedPayment } from "@/db/schemas";
 
 export type SelectedMonth = "current" | "next";
-
-export interface FixedPaymentRow {
-  id: string;
-  label: string;
-  amountCents: number;
-}
 
 export interface CardPaymentRow {
   cardId: string;
@@ -50,19 +46,11 @@ export interface DashboardSummary {
   longDate: string;
   refDate: Date;
   isCurrentMonth: boolean;
-  limitCents: number;
-  usedCents: number;
-  availableCents: number;
-  usedPercent: number;
-  progressPercent: number;
-  paceOk: boolean;
-  fixedTotalCents: number;
-  fixedPayments: {
-    top: FixedPaymentRow[];
-    others: FixedPaymentRow[];
-  };
-  cardTotalCents: number;
-  cardPayments: CardPaymentRow[];
+  lastDay: number;
+  activeCards: Array<{card: Card; budget: CardBudgetResult; cutDate: Date | null; paymentDate: Date | null}>;
+  payments: ReturnType<typeof computeMonthlyPlanning>["payments"];
+  balance: ReturnType<typeof computeProjectedBalance>;
+  categoryAverages: ReturnType<typeof computeCategoryAverages>;
   urgentPayment: CardPaymentRow | null;
   msiTotalDebt: number;
   msiActiveCount: number;
@@ -77,5 +65,6 @@ export interface DashboardData {
   settings: {
     monthlyLimit: number;
     currency: string;
+    incomeSchedule?: IncomeSchedule | undefined;
   };
 }

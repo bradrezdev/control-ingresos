@@ -84,6 +84,17 @@ describe("CardFormSheet", () => {
     expect(input.cardType).toBe("credit");
   });
 
+  it("lets a legacy card set a personal ceiling without inventing bank credit", async () => {
+    const onSubmit = vi.fn();
+    render(<CardFormSheet card={{...existingCard, creditLimit: undefined}} existingNames={existingNames} onClose={vi.fn()} onSubmit={onSubmit} />);
+    await userEvent.type(screen.getByLabelText("Tope de gastos mensual"), "1800");
+    await userEvent.click(screen.getByRole("button", {name:"Guardar cambios"}));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      creditLimit: undefined,
+      monthlySpendingLimit: 180_000,
+    })));
+  });
+
   it("preserves archived and priority in edit mode", async () => {
     const onSubmit = vi.fn();
     render(
@@ -241,4 +252,43 @@ describe("CardFormSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+});
+
+it("preserves a zero spending budget on a debit card without adding credit fields", async () => {
+  const onSubmit = vi.fn();
+  render(
+    <CardFormSheet
+      card={{ ...existingCard, cardType: "debit", creditLimit: undefined, cutDay: undefined, daysToPayAfterCut: undefined }}
+      existingNames={existingNames}
+      onClose={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+  await userEvent.type(screen.getByLabelText("Tope de gastos mensual"), "0");
+  await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+    cardType: "debit",
+    creditLimit: undefined,
+    cutDay: undefined,
+    daysToPayAfterCut: undefined,
+    monthlySpendingLimit: 0,
+  })));
+});
+
+it("clears an existing budget when the input is left empty", async () => {
+  const onSubmit = vi.fn();
+  render(
+    <CardFormSheet
+      card={{ ...existingCard, monthlySpendingLimit: 25_000 }}
+      existingNames={existingNames}
+      onClose={vi.fn()}
+      onSubmit={onSubmit}
+    />,
+  );
+  await userEvent.clear(screen.getByLabelText("Tope de gastos mensual"));
+  await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+    creditLimit: existingCard.creditLimit,
+    monthlySpendingLimit: undefined,
+  })));
 });

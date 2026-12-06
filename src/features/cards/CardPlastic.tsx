@@ -9,7 +9,6 @@
  * Medidas y colores: `DESIGN-RULES` §6 y la referencia ejecutable
  * (`Tarjetas-autonoma.html`, bloque `wallet.css`).
  */
-import { useRef } from "react";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { finishFor, type CardFinish, type CardSkin } from "@/lib/cards/skin";
@@ -21,11 +20,6 @@ export interface CardPlasticProps {
   typeLabel?: string;
   /** Tocar el plástico abre la ficha de la tarjeta. */
   onOpenDetail?: () => void;
-  /**
-   * Gesto horizontal sobre el plástico (sólo táctil): cambia de tarjeta.
-   * `1` = siguiente, `-1` = anterior.
-   */
-  onSwipe?: (direction: 1 | -1) => void;
   className?: string;
 }
 
@@ -245,14 +239,11 @@ export function CardPlastic({
   card,
   typeLabel = "Crédito",
   onOpenDetail,
-  onSwipe,
   className,
 }: CardPlasticProps): React.JSX.Element {
   const finish = finishFor(card);
   const skin = card.skin ?? "ink";
   const variant = brandVariant(card.bank);
-  const pointerStart = useRef<{ x: number; y: number } | null>(null);
-  const swiped = useRef(false);
 
   const content = (
     <>
@@ -318,9 +309,6 @@ export function CardPlastic({
     "@container relative flex w-full flex-col overflow-hidden border text-left",
     "aspect-[1.586/1] rounded-md",
     "transition-transform duration-fast ease-out-soft",
-    // El desplazamiento vertical sigue siendo nativo: el gesto
-    // horizontal se lee de los punteros, no del scroll.
-    "touch-pan-y",
     className,
   );
   const shellStyle = {
@@ -342,32 +330,7 @@ export function CardPlastic({
   return (
     <button
       type="button"
-      onClick={(event) => {
-        if (swiped.current) {
-          // El gesto ya cambió de tarjeta: el clic no abre la ficha.
-          swiped.current = false;
-          event.preventDefault();
-          return;
-        }
-        onOpenDetail();
-      }}
-      onPointerDown={(event) => {
-        if (event.pointerType === "mouse") return;
-        pointerStart.current = { x: event.clientX, y: event.clientY };
-        swiped.current = false;
-      }}
-      onPointerUp={(event) => {
-        const start = pointerStart.current;
-        pointerStart.current = null;
-        if (!start || !onSwipe) return;
-        const dx = event.clientX - start.x;
-        const dy = event.clientY - start.y;
-        // Un arrastre claramente horizontal cambia de tarjeta; el
-        // vertical se deja al scroll de la página.
-        if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
-        swiped.current = true;
-        onSwipe(dx > 0 ? 1 : -1);
-      }}
+      onClick={onOpenDetail}
       aria-label={`Ver detalle de ${card.bank}`}
       className={cn(shell, "hover:-translate-y-px")}
       style={shellStyle}

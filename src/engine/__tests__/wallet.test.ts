@@ -332,3 +332,14 @@ describe('wallet engine', () => {
     });
   });
 });
+
+it('no presenta la misma cuota MSI en dos vencimientos del mismo mes', () => {
+  const card = {...PLATA, cutDay:30, daysToPayAfterCut:1};
+  const purchase: Transaction = {
+    id:'msi-same-month', type:'expense_msi', amount:300, currency:'MXN',
+    description:'Compra', date:'2028-02-20', paymentMethod:'credit', cardId:card.id,
+    msiMonths:3, msiStartDate:'2028-03-28',
+  };
+  expect(computeExpectedPayment(card,[purchase],[],new Date('2028-03-01')).totalCents).toBe(0);
+  expect(computeExpectedPayment(card,[purchase],[],new Date('2028-03-02')).totalCents).toBe(100);
+});

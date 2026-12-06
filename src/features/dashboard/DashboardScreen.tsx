@@ -10,9 +10,7 @@ import type { SelectedMonth } from "./types";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
 import { DashboardError } from "./components/DashboardError";
 import { UrgentNotice } from "./components/UrgentNotice";
-import { HeroSection } from "./components/HeroSection";
-import { CardPaymentsSection } from "./components/CardPaymentsSection";
-import { FixedPaymentsSection } from "./components/FixedPaymentsSection";
+import { CardBudgetsSection, FortnightSection, ProjectedBalanceSection, CategoryAveragesSection } from "./components/PlanningSections";
 import { MsiDebtSection } from "./components/MsiDebtSection";
 import { RecentTransactionsSection } from "./components/RecentTransactionsSection";
 
@@ -51,13 +49,14 @@ export function DashboardScreen(): React.JSX.Element {
             onChange={(value) => setSelectedMonth(value as SelectedMonth)}
           />
 
+          <CardBudgetsSection summary={summary} />
+          <FortnightSection summary={summary} />
+          <ProjectedBalanceSection summary={summary} />
+          <CategoryAveragesSection summary={summary} />
+
           {summary.urgentPayment ? (
             <UrgentNotice payment={summary.urgentPayment} currency={summary.currency} />
           ) : null}
-
-          <HeroSection summary={summary} />
-          <CardPaymentsSection summary={summary} />
-          <FixedPaymentsSection summary={summary} />
           <MsiDebtSection summary={summary} />
           <RecentTransactionsSection summary={summary} />
         </div>

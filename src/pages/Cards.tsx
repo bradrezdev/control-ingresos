@@ -10,7 +10,7 @@ import { useNavigate } from "react-router";
 import { CardsError, CardsSkeleton, CardsScreen } from "@/features/cards";
 import { CardsSheets } from "@/features/cards/CardsSheets";
 import { useWalletView } from "@/features/cards/wallet";
-import { dateToMonthIso } from "@/lib/date/format";
+import { monthOf } from "@/engine/wallet";
 
 export function Cards(): React.JSX.Element {
   const navigate = useNavigate();
@@ -29,7 +29,7 @@ export function Cards(): React.JSX.Element {
     );
   }
 
-  const month = dateToMonthIso(view.referenceDate);
+  const month = monthOf(view.referenceDate);
 
   return (
     <>
@@ -37,7 +37,7 @@ export function Cards(): React.JSX.Element {
         view={view}
         onCreate={() => navigate("/cards?sheet=new")}
         onSelectCard={selectCard}
-        onOpenInfo={() => navigate("/cards?sheet=credit")}
+        onOpenEdit={(cardId) => navigate(`/cards?sheet=edit&id=${cardId}`)}
         onOpenPayment={(payment) =>
           navigate(`/cards?sheet=payment&id=${payment.card.id}`)
         }
@@ -47,7 +47,7 @@ export function Cards(): React.JSX.Element {
         onOpenArchived={() => navigate("/cards?sheet=archived")}
         onOpenAllPurchases={() => navigate(`/cards/msi?month=${month}`)}
       />
-      <CardsSheets />
+      <CardsSheets view={view} selectCard={selectCard} />
     </>
   );
 }

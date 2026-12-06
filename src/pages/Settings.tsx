@@ -1,22 +1,3 @@
-/**
- * Settings — control-ingresos (redesign-ui-2026, T8)
- *
- * Redesigned settings screen (REDESIGN §Fase 4 "Ajustes"): a back button
- * in the header, sections in PaperCards (Apariencia, Presupuesto y moneda,
- * Respaldo) and the save CTA that is gray/disabled with secondary text
- * while there are no pending changes, primary when the form is dirty, and
- * confirms with "Cambios guardados" after saving.
- *
- * Uses react-hook-form + zodResolver. The store is the write-through
- * proxy to Dexie; on submit we update the singleton via
- * `setMonthlyLimit` and `setCurrency` (each triggers a Dexie persist
- * and refreshes the store value).
- *
- * Form values are derived from `useLiveSettings` (Dexie reactive). On
- * mount, if the live query is still loading, we show a skeleton. After
- * data arrives, the form is `reset()` so the user sees the current
- * persisted values.
- */
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -25,6 +6,9 @@ import { Check } from "lucide-react";
 import { motion } from "motion/react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PaperCard, ScreenHeader, SectionHeading } from "@/components/ui/design";
+import { Input } from "@/components/ui/Input";
+import { IncomeScheduleSchema, type IncomeSchedule } from "@/db/schemas/settings";
+import { formatExactAmount, parseExactAmount } from "@/lib/money/parseExactAmount";
 import { Select } from "@/components/ui/Select";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { CurrencyInput } from "@/components/form/CurrencyInput";
@@ -46,20 +30,76 @@ const CURRENCY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: "PEN", label: "PEN — Sol peruano" },
 ];
 
+const FREQUENCY_OPTIONS = [
+  { value: "none", label: "Sin configurar" },
+  { value: "weekly", label: "Semanal" },
+  { value: "semimonthly", label: "Quincenal" },
+  { value: "monthly", label: "Mensual" },
+];
+const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => ({
+  value: String(i + 1),
+  label: 'Día ' + (i + 1),
+}));
+const LAST_DAY = { value: "end_of_month", label: "Último día del mes" };
+
 const settingsSchema = z.object({
   monthlyLimit: z
     .number({ error: "Ingresa un monto válido" })
-    .nonnegative("El límite no puede ser negativo")
-    .finite("El límite debe ser un número válido"),
+    .nonnegative("El límite no puede ser negativo"),
   currency: z.string().length(3, "Código de moneda inválido"),
+  frequency: z.enum(["none", "weekly", "semimonthly", "monthly"]),
+  incomeAmount: z.string(),
+  anchorDate: z.string(),
+  firstPayDay: z.string(),
+  secondPayDay: z.string(),
+  payDay: z.string(),
+}).superRefine((values, ctx) => {
+  if (values.frequency === "none") return;
+  const parsed = parseSchedule(values);
+  if (!parsed?.success) {
+    for (const issue of parsed?.error.issues ?? []) {
+      const field = issue.path[0] === "amountCents" ? "incomeAmount" : issue.path[0];
+      ctx.addIssue({
+        code: "custom",
+        path: [field ?? "frequency"],
+        message: field === "incomeAmount"
+          ? "Ingresa un importe mayor que cero, con hasta dos decimales."
+          : "Ingresa una fecha o un día de cobro válido.",
+      });
+    }
+  }
 });
 
 type SettingsFormValues = z.infer<typeof settingsSchema>;
 
+function parseSchedule(values: SettingsFormValues) {
+  if (values.frequency === "none") return undefined;
+  const dayOrEnd = (value: string) => value === "end_of_month" ? value : Number(value);
+  return IncomeScheduleSchema.safeParse({
+    frequency: values.frequency,
+    amountCents: parseExactAmount(values.incomeAmount),
+    anchorDate: values.anchorDate,
+    firstPayDay: Number(values.firstPayDay),
+    secondPayDay: dayOrEnd(values.secondPayDay),
+    payDay: dayOrEnd(values.payDay),
+  });
+}
+
+function incomeFormValues(schedule?: IncomeSchedule) {
+  return {
+    frequency: schedule?.frequency ?? "none",
+    incomeAmount: schedule ? formatExactAmount(schedule.amountCents) : "",
+    anchorDate: schedule?.frequency === "weekly" ? schedule.anchorDate : "",
+    firstPayDay: schedule?.frequency === "semimonthly" ? String(schedule.firstPayDay) : "15",
+    secondPayDay: schedule?.frequency === "semimonthly" ? String(schedule.secondPayDay) : "end_of_month",
+    payDay: schedule?.frequency === "monthly" ? String(schedule.payDay) : "end_of_month",
+  } as const;
+}
+
 export function Settings(): React.JSX.Element {
   const live = useLiveSettings();
-  const setMonthlyLimit = useSettingsStore((s) => s.setMonthlyLimit);
-  const setCurrency = useSettingsStore((s) => s.setCurrency);
+  const save = useSettingsStore((s) => s.save);
+  const [saveError, setSaveError] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -72,7 +112,7 @@ export function Settings(): React.JSX.Element {
     formState: { errors, isDirty },
   } = useForm<SettingsFormValues>({
     resolver: zodResolver(settingsSchema),
-    defaultValues: { monthlyLimit: 0, currency: "MXN" },
+    defaultValues: { monthlyLimit: 0, currency: "MXN", ...incomeFormValues() },
   });
 
   // Re-seed the form whenever the persisted settings change.
@@ -81,27 +121,34 @@ export function Settings(): React.JSX.Element {
     reset({
       monthlyLimit: centsToDisplay(live.monthlyLimit),
       currency: live.currency,
+      ...incomeFormValues(live.incomeSchedule),
     });
   }, [live, reset]);
 
+  const frequency = watch("frequency");
   const watchedCurrency = watch("currency");
   const watchedMonthlyLimit = watch("monthlyLimit");
 
   async function onSubmit(values: SettingsFormValues): Promise<void> {
     if (!isDirty || submitting) return;
     setSubmitting(true);
+    setSavedAt(null);
+    setSaveError(false);
     try {
       // The form works in display units; the store keeps integer cents.
       const cents = Math.round(values.monthlyLimit * 100);
-      await setMonthlyLimit(cents);
-      await setCurrency(values.currency);
+      const schedule = parseSchedule(values);
+      await save({
+        monthlyLimit: cents,
+        currency: values.currency,
+        incomeSchedule: schedule?.data,
+      });
       setSavedAt(Date.now());
       // Re-seed the form so isDirty flips back to false and the
       // displayed value matches what was persisted.
-      reset({
-        monthlyLimit: values.monthlyLimit,
-        currency: values.currency,
-      });
+      reset(values);
+    } catch {
+      setSaveError(true);
     } finally {
       setSubmitting(false);
     }
@@ -184,7 +231,7 @@ export function Settings(): React.JSX.Element {
                 </p>
               ) : (
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  Te avisaremos cuando te acerques a este número.
+                  Este límite se conserva en tus respaldos. El inicio usa el tope de cada tarjeta.
                 </p>
               )}
               {/* Hidden field for react-hook-form registration; the
@@ -219,6 +266,60 @@ export function Settings(): React.JSX.Element {
               <input type="hidden" {...register("currency")} />
             </div>
 
+            <fieldset className="grid gap-3 border-t border-border-subtle pt-5">
+              <SectionHeading title="Ingresos recurrentes" />
+              <p className="text-aux text-muted">Estima cuánto recibirás para cubrir tus compromisos. No crea movimientos.</p>
+              <div className="grid gap-1.5">
+                <label htmlFor="income-frequency" className="text-sm font-medium">Frecuencia de cobro</label>
+                <Select id="income-frequency" options={FREQUENCY_OPTIONS} {...register("frequency")} />
+              </div>
+              {frequency !== "none" ? (
+                <div className="grid gap-3">
+                  <div className="grid gap-1.5">
+                    <label htmlFor="income-amount" className="text-sm font-medium">Ingreso neto por cobro</label>
+                    <Input
+                      id="income-amount"
+                      inputMode="decimal"
+                      leftAddon={<span className="text-xs uppercase">{watchedCurrency}</span>}
+                      invalid={!!errors.incomeAmount}
+                      {...register("incomeAmount")}
+                    />
+                    {errors.incomeAmount ? <p role="alert" className="text-xs text-danger">{errors.incomeAmount.message}</p> : null}
+                  </div>
+                  {frequency === "weekly" ? (
+                    <div className="grid gap-1.5">
+                      <label htmlFor="income-anchor-date" className="text-sm font-medium">Fecha de referencia</label>
+                      <Input
+                        id="income-anchor-date"
+                        type="date"
+                        invalid={!!errors.anchorDate}
+                        aria-describedby="income-weekly-help"
+                        {...register("anchorDate")}
+                      />
+                      <p id="income-weekly-help" className="text-xs text-muted">Elige una fecha en la que recibes un cobro semanal.</p>
+                      {errors.anchorDate ? <p role="alert" className="text-xs text-danger">{errors.anchorDate.message}</p> : null}
+                    </div>
+                  ) : frequency === "semimonthly" ? (
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div className="grid gap-1.5">
+                        <label htmlFor="income-first-day" className="text-sm font-medium">Primer día de cobro</label>
+                        <Select id="income-first-day" options={DAY_OPTIONS.slice(0, 15)} {...register("firstPayDay")} />
+                      </div>
+                      <div className="grid gap-1.5">
+                        <label htmlFor="income-second-day" className="text-sm font-medium">Segundo día de cobro</label>
+                        <Select id="income-second-day" options={[...DAY_OPTIONS.slice(15), LAST_DAY]} {...register("secondPayDay")} />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid gap-1.5">
+                      <label htmlFor="income-pay-day" className="text-sm font-medium">Día de cobro</label>
+                      <Select id="income-pay-day" options={[...DAY_OPTIONS, LAST_DAY]} {...register("payDay")} />
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </fieldset>
+
             <div className="flex flex-col gap-2 pt-1">
               <button
                 type="submit"
@@ -233,6 +334,7 @@ export function Settings(): React.JSX.Element {
                 Guardar cambios
               </button>
 
+              {saveError ? <p role="alert" className="text-sm text-danger">No se pudieron guardar los cambios. Intenta de nuevo.</p> : null}
               {savedAt && !isDirty ? (
                 <motion.span
                   key={savedAt}
