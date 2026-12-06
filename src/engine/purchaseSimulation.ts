@@ -33,7 +33,7 @@ export function simulatePurchase(data: PlanningData, draft: PurchaseDraft, incom
   if ((isMsi || draft.paymentMethod === "credit") && card?.cardType !== "credit") {
     return { status: "incomplete", hint: "Elige una tarjeta de crédito." } as const;
   }
-  if (card?.cardType === "credit" && (card.cutDay === undefined || card.daysToPayAfterCut === undefined)) {
+  if (card?.cardType === "credit" && (card.cutDay === undefined || (card.paymentDay === undefined && card.daysToPayAfterCut === undefined))) {
     return { status: "incomplete", hint: "Configura las fechas de corte y pago de esa tarjeta." } as const;
   }
   if (draft.paymentMethod === "debit" && !card) {

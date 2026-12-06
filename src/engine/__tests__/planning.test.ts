@@ -93,3 +93,19 @@ describe('planificación financiera', () => {
     expect(categories).toEqual({months:3,rows:[{category:'Café',averageCents:150}]});
   });
 });
+
+it('usa el día de pago fijo para crédito directo, cuotas MSI y cargos programados', () => {
+  const plan = computeMonthlyPlanning({
+    cards: [card('a', { cutDay: 22, paymentDay: 15, daysToPayAfterCut: undefined })],
+    transactions: [
+      expense('cosas', '2025-12-20', 200, { cardId: 'a', paymentMethod: 'credit' }),
+      {
+        id: 'msi', type: 'expense_msi', amount: 103, description: 'MSI', currency: 'MXN',
+        cardId: 'a', paymentMethod: 'credit', date: '2025-12-20', msiStartDate: '2026-01-31', msiMonths: 2,
+      },
+    ],
+    fixedPayments: [fixed()],
+  }, parseIsoDay('2026-01-01'));
+  expect(plan.payments).toEqual({ firstCents: 421, secondCents: 0, totalCents: 421 });
+  expect(plan.obligations.map(event => event.date)).toEqual(['2026-01-15', '2026-01-15', '2026-01-15']);
+});

@@ -150,6 +150,27 @@ describe("computeDashboardSummary", () => {
     expect(summary.urgentPayment).toMatchObject({bank:"PLATA", daysUntil:2, amountCents:100_000});
   });
 
+  it("conserva el próximo vencimiento al cruzar de diciembre a enero", () => {
+    const yearEndData = {
+      ...data,
+      cards: [{ ...cards[0]!, cutDay: 28, daysToPayAfterCut: 5 }],
+      transactions: [{
+        ...transactions[0]!,
+        date: "2026-12-23",
+      }],
+      fixedPayments: [],
+    };
+    for (const month of ["current", "next"] as const) {
+      const summary = computeDashboardSummary(yearEndData, month, { today: new Date(2026, 11, 31) });
+      expect(summary.urgentPayment).toMatchObject({
+        bank: "PLATA",
+        daysUntil: 2,
+        amountCents: 100_000,
+        paymentDate: new Date("2027-01-02T00:00:00.000Z"),
+      });
+    }
+  });
+
   it("filters archived cards from the carousel without dropping their dues", () => {
     const summary = computeDashboardSummary({...data,cards:[{...cards[0]!,archived:true},...cards.slice(1)]}, "current", {today});
     expect(summary.activeCards.map(({card})=>card.bank)).toEqual(["Mercado Pago","Débito BBVA"]);

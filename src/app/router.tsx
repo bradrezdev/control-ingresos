@@ -27,6 +27,10 @@ const NewTransaction = lazy(() =>
   import("@/pages/NewTransaction").then((m) => ({ default: m.NewTransaction })),
 );
 
+const AppTour = lazy(() =>
+  import("@/pages/AppTour").then((m) => ({ default: m.AppTour })),
+);
+
 function NotFound(): React.JSX.Element {
   return (
     <div className="p-8">
@@ -106,6 +110,14 @@ export const router = createBrowserRouter([
         element: (
           <LazyPage>
             <Settings />
+          </LazyPage>
+        ),
+      },
+      {
+        path: "recorrido",
+        element: (
+          <LazyPage>
+            <AppTour />
           </LazyPage>
         ),
       },

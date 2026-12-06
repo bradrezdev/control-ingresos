@@ -155,7 +155,17 @@ export function computeDashboardSummary(
     }));
   const msi = buildMsiGroups(transactions, engineRef);
   const recent = buildRecentTransactions(transactions, cards, refDate);
-  const firstUrgent = planning.obligations
+  const nextRefDate = addMonths(today, 1);
+  const currentObligations = selectedMonth === "current"
+    ? planning.obligations
+    : computeMonthlyPlanning(dataForPlanning, engineToday).obligations;
+  const nextObligations = engineToday.getUTCDate() + 5 > getDaysInMonth(today)
+    ? selectedMonth === "next"
+      ? planning.obligations
+      : computeMonthlyPlanning(dataForPlanning, referenceDate(nextRefDate)).obligations
+    : [];
+  const upcomingObligations = [...currentObligations, ...nextObligations];
+  const firstUrgent = upcomingObligations
     .filter(event => event.credit && activeCards.some(({card}) => card.id === event.cardId))
     .map(event => ({ ...event, daysUntil:daysBetween(engineToday,parseIsoDay(event.date)) }))
     .filter(event => event.daysUntil >= 0 && event.daysUntil <= 5)
@@ -164,15 +174,13 @@ export function computeDashboardSummary(
   const urgentPayment = firstUrgent && urgentCard ? {
     bank:urgentCard.bank,
     cardId:urgentCard.id,
-    amountCents:planning.obligations
+    amountCents:upcomingObligations
       .filter(event => event.credit && event.cardId === urgentCard.id && event.date === firstUrgent.date)
       .reduce((sum,event) => sum + event.amountCents,0),
     paymentDate:parseIsoDay(firstUrgent.date),
     daysUntil:firstUrgent.daysUntil,
     isOverdue:false,
   } : null;
-
-  const nextRefDate = addMonths(today, 1);
 
   return {
     currency: settings.currency,

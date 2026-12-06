@@ -26,7 +26,7 @@ export function ScreenHeader({
   back,
 }: ScreenHeaderProps): React.JSX.Element {
   return (
-    <header className="flex items-center gap-3 min-h-11">
+    <header className="flex min-h-12 items-center gap-3">
       {back ? (
         <Link
           to={back.to}
@@ -44,9 +44,9 @@ export function ScreenHeader({
 
       <div className="flex-1 min-w-0">
         {eyebrow ? (
-          <p className="text-aux text-muted mb-0.5">{eyebrow}</p>
+          <p className="mb-1 text-aux font-medium text-muted">{eyebrow}</p>
         ) : null}
-        <h1 className="text-display font-extrabold text-primary">{title}</h1>
+        <h1 className="text-display font-extrabold tracking-tight text-ink">{title}</h1>
         {subtitle ? (
           <p className="text-aux text-muted mt-0.5">{subtitle}</p>
         ) : null}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PageContainer } from "@/components/layout/PageContainer";
+import { TourInvitation } from "@/features/tour/TourInvitation";
 import {
   ScreenHeader,
   SettingsButton,
@@ -36,29 +37,32 @@ export function DashboardScreen(): React.JSX.Element {
       {isLoading || !summary ? (
         <DashboardSkeleton />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex min-w-0 flex-col gap-5">
+          {summary.urgentPayment ? (
+            <UrgentNotice payment={summary.urgentPayment} currency={summary.currency} />
+          ) : null}
+
           <ScreenHeader
-            title="Hola"
+            title="Mis finanzas"
             eyebrow={summary.longDate}
             right={<SettingsButton />}
           />
 
           <SegmentedControl
+            aria-label="Mes del presupuesto"
             options={monthOptions}
             value={selectedMonth}
             onChange={(value) => setSelectedMonth(value as SelectedMonth)}
           />
 
           <CardBudgetsSection summary={summary} />
+          <TourInvitation />
           <FortnightSection summary={summary} />
           <ProjectedBalanceSection summary={summary} />
           <CategoryAveragesSection summary={summary} />
 
-          {summary.urgentPayment ? (
-            <UrgentNotice payment={summary.urgentPayment} currency={summary.currency} />
-          ) : null}
-          <MsiDebtSection summary={summary} />
           <RecentTransactionsSection summary={summary} />
+          <MsiDebtSection summary={summary} />
         </div>
       )}
     </PageContainer>

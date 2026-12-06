@@ -123,7 +123,7 @@
    * too: 100+ call sites use them, and rem-based defaults would otherwise
    * keep the old size while the tokens shrank.
    * ------------------------------------------------------------------------- */
-  --text-display: 24px;
+  --text-display: clamp(1.625rem, 5vw + .5rem, 2rem);
   --text-display--line-height: 1.12;
   --text-figure: 40px;
   --text-figure--line-height: 1.06;
@@ -131,11 +131,11 @@
   --text-figure-fraction--line-height: 1.1;
   --text-secondary-figure: 28px;
   --text-secondary-figure--line-height: 1.1;
-  --text-title: 16px;
+  --text-title: 17px;
   --text-title--line-height: 1.3;
   --text-body: 14px;
   --text-body--line-height: 1.38;
-  --text-aux: 12px;
+  --text-aux: 13px;
   --text-aux--line-height: 1.42;
   --text-chip: 11px;
   --text-chip--line-height: 1.32;
@@ -189,7 +189,8 @@
  * Mobile-first shell metrics.
  * --------------------------------------------------------------------------- */
 :root {
-  --page-top: 14px;
+  --page-top: max(18px, env(safe-area-inset-top, 0px));
+  --page-gutter: clamp(16px, 4vw, 20px);
   --nav-height: 72px;
   --nav-bottom: max(12px, env(safe-area-inset-bottom, 0px));
   --nav-clearance: calc(var(--nav-height) + var(--nav-bottom) + 24px);
@@ -199,7 +200,7 @@
   width: 100%;
   max-width: 430px;
   margin-inline: auto;
-  padding: var(--page-top) 16px var(--nav-clearance);
+  padding: var(--page-top) var(--page-gutter) var(--nav-clearance);
 }
 
 @utility bottom-nav {
@@ -211,6 +212,14 @@
   width: min(358px, calc(100% - 32px));
   height: var(--nav-height);
   border-radius: 36px;
+}
+
+@utility finance-panel {
+  box-shadow: inset 0 0 0 1px var(--color-border-subtle), 0 5px 16px -13px rgb(8 30 60 / 0.24);
+}
+
+@utility finance-hero {
+  background-image: linear-gradient(140deg, rgb(255 255 255 / 0.07), transparent 58%);
 }
 
 /* ---------------------------------------------------------------------------

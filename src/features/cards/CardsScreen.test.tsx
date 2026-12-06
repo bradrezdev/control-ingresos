@@ -214,7 +214,7 @@ describe("CardsScreen", () => {
     expect(props.onOpenPayment).toHaveBeenCalled();
   });
 
-  it("ofrecece ver todas las compras sólo cuando hay más de tres", () => {
+  it("ofrece ver todas las compras", () => {
     const purchases = Array.from({ length: 4 }, (_, index) => ({
       id: `p${index}`,
       cardId: PLATA.id,
@@ -227,12 +227,12 @@ describe("CardsScreen", () => {
     }));
 
     renderScreen(buildView({ purchases }));
-    expect(screen.getByRole("button", { name: "Ver las 4" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver todas" })).toBeInTheDocument();
   });
 
-  it("no muestra el enlace de compras cuando hay tres o menos", () => {
-    renderScreen(buildView());
-    expect(screen.queryByRole("button", { name: /^Ver las/ })).toBeNull();
+  it("no muestra el enlace de compras cuando no hay compras", () => {
+    renderScreen(buildView({ purchases: [] }));
+    expect(screen.queryByRole("button", { name: "Ver todas" })).toBeNull();
   });
 
   it("muestra los mensajes vacíos de pagos y compras a meses", () => {

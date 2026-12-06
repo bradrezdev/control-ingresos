@@ -59,3 +59,14 @@ describe("purchase simulation", () => {
     })).toMatchObject({ status: "internal" });
   });
 });
+
+it("simulates a calendar-day card with no legacy offset", () => {
+  const fixed = { ...card, cutDay: 22, paymentDay: 15, daysToPayAfterCut: undefined };
+  const result = simulatePurchase({ ...data, cards: [fixed] }, {
+    type: "expense", amount: 100, date: "2026-12-20", paymentMethod: "credit", cardId: fixed.id,
+  });
+  expect(result).toMatchObject({
+    status: "ready", payments: [{ date: "2027-01-15", amountCents: 100 }],
+    firstMonth: { month: "2027-01", budget: { spentCents: 100 } },
+  });
+});

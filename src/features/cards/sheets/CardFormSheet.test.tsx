@@ -27,8 +27,8 @@ async function fillValidCreateForm(): Promise<void> {
   await userEvent.type(screen.getByLabelText("Límite de crédito en MXN"), "15000.00");
   await userEvent.clear(screen.getByLabelText("Día de corte"));
   await userEvent.type(screen.getByLabelText("Día de corte"), "10");
-  await userEvent.clear(screen.getByLabelText("Plazo de pago en días"));
-  await userEvent.type(screen.getByLabelText("Plazo de pago en días"), "20");
+  await userEvent.clear(screen.getByLabelText("Día de pago"));
+  await userEvent.type(screen.getByLabelText("Día de pago"), "20");
 }
 
 describe("CardFormSheet", () => {
@@ -78,7 +78,8 @@ describe("CardFormSheet", () => {
     expect(input.holderName).toBe("Bryan Nuñez");
     expect(input.creditLimit).toBe(1_500_000);
     expect(input.cutDay).toBe(10);
-    expect(input.daysToPayAfterCut).toBe(20);
+    expect(input.paymentDay).toBe(20);
+    expect(input.daysToPayAfterCut).toBeUndefined();
     expect(input.skin).toBe("ink");
     expect(input.archived).toBe(false);
     expect(input.cardType).toBe("credit");
@@ -154,8 +155,8 @@ describe("CardFormSheet", () => {
     await userEvent.type(screen.getByLabelText("Límite de crédito en MXN"), "0.00");
     await userEvent.clear(screen.getByLabelText("Día de corte"));
     await userEvent.type(screen.getByLabelText("Día de corte"), "15");
-    await userEvent.clear(screen.getByLabelText("Plazo de pago en días"));
-    await userEvent.type(screen.getByLabelText("Plazo de pago en días"), "15");
+    await userEvent.clear(screen.getByLabelText("Día de pago"));
+    await userEvent.type(screen.getByLabelText("Día de pago"), "15");
     await userEvent.click(screen.getByRole("button", { name: "Agregar tarjeta" }));
 
     await waitFor(() =>
@@ -179,8 +180,8 @@ describe("CardFormSheet", () => {
     await userEvent.type(screen.getByLabelText("Límite de crédito en MXN"), "9999999999.00");
     await userEvent.clear(screen.getByLabelText("Día de corte"));
     await userEvent.type(screen.getByLabelText("Día de corte"), "15");
-    await userEvent.clear(screen.getByLabelText("Plazo de pago en días"));
-    await userEvent.type(screen.getByLabelText("Plazo de pago en días"), "15");
+    await userEvent.clear(screen.getByLabelText("Día de pago"));
+    await userEvent.type(screen.getByLabelText("Día de pago"), "15");
     await userEvent.click(screen.getByRole("button", { name: "Agregar tarjeta" }));
 
     await waitFor(() =>
@@ -204,8 +205,8 @@ describe("CardFormSheet", () => {
     await userEvent.type(screen.getByLabelText("Límite de crédito en MXN"), "10000.00");
     await userEvent.clear(screen.getByLabelText("Día de corte"));
     await userEvent.type(screen.getByLabelText("Día de corte"), "32");
-    await userEvent.clear(screen.getByLabelText("Plazo de pago en días"));
-    await userEvent.type(screen.getByLabelText("Plazo de pago en días"), "15");
+    await userEvent.clear(screen.getByLabelText("Día de pago"));
+    await userEvent.type(screen.getByLabelText("Día de pago"), "15");
     await userEvent.click(screen.getByRole("button", { name: "Agregar tarjeta" }));
 
     await waitFor(() =>
@@ -214,7 +215,7 @@ describe("CardFormSheet", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("shows an error for days to pay out of range", async () => {
+  it("shows an error for payment day out of range", async () => {
     const onSubmit = vi.fn();
     render(
       <CardFormSheet
@@ -229,17 +230,17 @@ describe("CardFormSheet", () => {
     await userEvent.type(screen.getByLabelText("Límite de crédito en MXN"), "10000.00");
     await userEvent.clear(screen.getByLabelText("Día de corte"));
     await userEvent.type(screen.getByLabelText("Día de corte"), "15");
-    await userEvent.clear(screen.getByLabelText("Plazo de pago en días"));
-    await userEvent.type(screen.getByLabelText("Plazo de pago en días"), "91");
+    await userEvent.clear(screen.getByLabelText("Día de pago"));
+    await userEvent.type(screen.getByLabelText("Día de pago"), "91");
     await userEvent.click(screen.getByRole("button", { name: "Agregar tarjeta" }));
 
     await waitFor(() =>
-      expect(screen.getByText(/El plazo máximo es 90 días/i)).toBeInTheDocument(),
+      expect(screen.getByText(/Ingresa un día de pago del 1 al 31/i)).toBeInTheDocument(),
     );
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('calls onClose when "Cancelar" is clicked', async () => {
+  it('offers one full-width action and can still close from the header', async () => {
     const onClose = vi.fn();
     render(
       <CardFormSheet
@@ -249,7 +250,9 @@ describe("CardFormSheet", () => {
       />,
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    expect(screen.queryByRole("button", { name: "Cancelar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Agregar tarjeta" })).toHaveClass("min-h-[52px]", "w-full");
+    await userEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
@@ -290,5 +293,27 @@ it("clears an existing budget when the input is left empty", async () => {
   await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
     creditLimit: existingCard.creditLimit,
     monthlySpendingLimit: undefined,
+  })));
+});
+
+
+it("keeps an old card's actual calculation when the optional fixed day is blank", async () => {
+  const onSubmit = vi.fn();
+  render(<CardFormSheet card={existingCard} existingNames={existingNames} onClose={vi.fn()} onSubmit={onSubmit} />);
+  expect(screen.getByLabelText("Día de pago")).toHaveValue(null);
+  expect(screen.getByText(/conserva su cálculo anterior/)).toBeVisible();
+  await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+    paymentDay: undefined, daysToPayAfterCut: existingCard.daysToPayAfterCut,
+  })));
+});
+
+it("uses an explicit day instead of an old payment offset when saving a legacy card", async () => {
+  const onSubmit = vi.fn();
+  render(<CardFormSheet card={existingCard} existingNames={existingNames} onClose={vi.fn()} onSubmit={onSubmit} />);
+  await userEvent.type(screen.getByLabelText("Día de pago"), "31");
+  await userEvent.click(screen.getByRole("button", { name: "Guardar cambios" }));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+    paymentDay: 31, daysToPayAfterCut: undefined,
   })));
 });

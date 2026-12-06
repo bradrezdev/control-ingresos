@@ -14,3 +14,9 @@ Probar fechas de corte y pago (15/16, febrero bisiesto, cambio de año), redonde
 
 - **Simulación:** vista previa opcional dentro de Nueva transacción. Reutiliza el borrador y el motor de fechas y compromisos; no escribe registros hasta guardar explícitamente la transacción. Señala límites de la previsión (no conoce saldo bancario real).
 - **Datos históricos:** sin registros formales de liquidación, las cifras no certifican adeudos ni pagos realizados. Para distinguir movimientos internos de gastos reales por transferencia, categorízalos como «Pago de tarjeta» o «Transferencia interna». La relación con un pago fijo usa medio, tarjeta, importe, fecha y descripción normalizada; no adivina equivalencias. No se convierten divisas: las previsiones usan la moneda configurada.
+
+### Ajustes visuales y primer uso
+- La descripción visual de la asesoría guía la jerarquía: «Mis finanzas», cifras protagonistas, carruseles diferenciados y superficies coherentes en las demás pantallas. El aviso de vencimiento precede al selector de mes.
+- Ajustes muestra «Ingresos y moneda» sin exponer el límite mensual global. El dato histórico se conserva en los respaldos.
+- El día de pago se fija en el calendario. Si es igual o anterior al día nominal de corte usa el mes siguiente; si el mes no tiene ese día, usa su último día. Antes de que el usuario lo configure, una tarjeta antigua conserva el cálculo por plazo.
+- Un recorrido opcional dirige a ingresos, alta de tarjeta y alta de movimiento, sin alterar datos ni bloquear la app. Se puede repetir desde Ajustes.

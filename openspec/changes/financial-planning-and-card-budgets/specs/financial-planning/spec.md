@@ -49,3 +49,20 @@ New transaction SHALL offer an optional preview for an expense using the same am
 - WHEN the user previews a valid expense at installments
 - THEN the preview uses the existing cutoff and installment rules
 - AND shows the resulting impact without creating any transaction
+
+### Requirement: Fixed payment days
+New credit cards SHALL use an explicit day of month for payment. The date SHALL be the next applicable calendar occurrence for the statement, using the next month if the configured payment day is less than or equal to the nominal cutoff day. A missing calendar day SHALL use the month's last day. Existing cards SHALL keep their relative rule until an explicit day is saved.
+
+#### Scenario: February and an existing card
+- GIVEN a card cuts on the 18th and pays on the 31st
+- WHEN February has 28 days
+- THEN the estimated payment date is February 28
+- AND a separate legacy card remains on its historical offset until edited
+
+### Requirement: First-use guidance
+The app SHALL allow an optional three-step tour with real links to income settings, new card and new transaction. Users SHALL be able to skip, resume and reopen it from Settings. The home payment warning SHALL appear above the month selector and any invitation. Settings SHALL group currency and the income schedule without exposing the old global spending limit.
+
+#### Scenario: The card is due today
+- GIVEN a credit card with an estimated payment due today
+- WHEN the user opens Inicio and selects another month
+- THEN the warning stays first and is based on today's date

@@ -7,13 +7,14 @@
  * screen (`body[data-page=nueva-transaccion] .mobile-nav { display:none }`),
  * so the route lives as a sibling of the shell route in the router.
  *
- * The page owns only the chrome (close button + centered 17/700 title)
+ * The page owns only the chrome (close button and shared title)
  * and the loading skeleton; the form itself is the shared
  * `TransactionForm` and persistence goes through `useTransactionSubmit`
  * — the exact same path as the Movimientos edit sheet.
  */
 import { useLocation, useNavigate } from "react-router";
 import { X } from "lucide-react";
+import { ScreenHeader } from "@/components/ui/design/ScreenHeader";
 import { IconButton } from "@/components/ui/design/IconButton";
 import {
   TransactionForm,
@@ -61,19 +62,11 @@ export function NewTransaction(): React.JSX.Element {
 
   return (
     <div className="flex min-h-dvh flex-col bg-canvas text-body">
-      <main className="mx-auto flex w-full max-w-[430px] flex-1 flex-col px-4 pb-[max(24px,env(safe-area-inset-bottom))] pt-3.5">
-        <header className="flex min-h-11 items-center gap-2">
-          <IconButton
-            icon={<X className="size-5" strokeWidth={2} aria-hidden />}
-            aria-label="Cerrar"
-            onClick={goBack}
-          />
-          <h1 className="flex-1 text-center text-title font-bold text-body">
-            Nueva transacción
-          </h1>
-          {/* Spacer: keeps the title optically centered (prototype .entry-head). */}
-          <span aria-hidden className="w-11" />
-        </header>
+      <main className="mx-auto flex w-full max-w-[430px] flex-1 flex-col gap-4 px-(--page-gutter) pb-[max(24px,env(safe-area-inset-bottom))] pt-(--page-top)">
+        <ScreenHeader
+          title="Nueva transacción"
+          right={<IconButton icon={<X className="size-5" strokeWidth={2} aria-hidden />} aria-label="Cerrar" onClick={goBack} />}
+        />
 
         {ready ? (
           <TransactionForm

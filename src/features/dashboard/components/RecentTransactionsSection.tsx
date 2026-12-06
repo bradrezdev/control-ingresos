@@ -18,7 +18,7 @@ export function RecentTransactionsSection({
   return (
     <PaperCard className="p-5">
       <SectionHeading
-        title="Últimos movimientos"
+        title="Movimientos recientes"
         action={
           <NavLink
             to="/transactions"
@@ -39,7 +39,7 @@ export function RecentTransactionsSection({
         <div className="py-10 text-center">
           <p className="text-aux text-muted">Aún no hay movimientos registrados.</p>
           <NavLink
-            to="/transactions"
+            to="/transactions/new"
             className="mt-3 inline-flex h-10 items-center justify-center rounded-pill bg-button px-4 text-sm font-semibold text-hero-text hover:bg-primary-hover"
           >
             Agregar movimiento

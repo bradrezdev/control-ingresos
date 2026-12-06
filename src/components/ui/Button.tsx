@@ -28,7 +28,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-[var(--color-primary)] text-[var(--color-text-inverse)] hover:bg-[var(--color-primary-hover)] shadow-[var(--shadow-cta)]",
+          "bg-button text-hero-text hover:brightness-90 shadow-cta",
         secondary:
           "bg-transparent text-[var(--color-primary)] border border-[var(--color-border-strong)] hover:bg-[var(--color-surface-inset)]",
         ghost:

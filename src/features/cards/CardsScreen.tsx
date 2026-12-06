@@ -66,10 +66,11 @@ export function CardsScreen({
   onOpenArchived,
   onOpenAllPurchases,
 }: CardsScreenProps): React.JSX.Element {
-  const alert = view.payments[0] ?? null;
+  const alert = view.payments.find((payment) => payment.daysLeft >= 0 && payment.daysLeft <= 5) ?? null;
+  const surface = "min-w-0 border border-border-subtle p-4 sm:p-5";
 
   return (
-    <div className="flex min-w-0 flex-col gap-3.5">
+    <div className="flex min-w-0 flex-col gap-5">
       <ScreenHeader
         title="Tarjetas"
         right={
@@ -84,7 +85,7 @@ export function CardsScreen({
         }
       />
 
-      <PaperCard className="p-2.5 px-5 pb-5">
+      <section className="min-w-0">
         <SectionHeading
           title="Mi cartera"
           action={
@@ -118,7 +119,7 @@ export function CardsScreen({
             <p className="text-xs text-muted">
               Presupuesto de {formatMonth(monthOf(view.referenceDate))}
             </p>
-            <div className="mt-2">
+            <div className="mt-1">
               <CardCarousel
                 label="Tarjetas de mi cartera"
                 variant="wallet"
@@ -130,13 +131,13 @@ export function CardsScreen({
                   return {
                     id: card.id,
                     content: (
-                      <>
+                      <PaperCard as="article" className="h-full min-w-0 border border-border-subtle p-3 sm:p-4">
                         <CardPlastic
                           card={card}
                           typeLabel={credit ? "Crédito" : "Débito"}
                           onOpenDetail={() => onOpenCard(card.id)}
                         />
-                        <div className="mt-3">
+                        <div className="mt-4">
                           {budget ? (
                             <CardBudget
                               budget={budget}
@@ -170,7 +171,7 @@ export function CardsScreen({
                             <MoreHorizontal className="size-5" strokeWidth={2} aria-hidden />
                           </button>
                         </div>
-                      </>
+                      </PaperCard>
                     ),
                   };
                 })}
@@ -178,7 +179,7 @@ export function CardsScreen({
             </div>
           </>
         )}
-      </PaperCard>
+      </section>
 
       {alert ? (
         <DueAlert
@@ -190,7 +191,7 @@ export function CardsScreen({
 
       {view.cards.length > 0 ? (
         <>
-          <PaperCard className="p-2.5 px-5 pb-5">
+          <PaperCard className={surface}>
             <SectionHeading title="Próximos pagos" />
             <div className="mt-2">
               <UpcomingPayments
@@ -201,17 +202,17 @@ export function CardsScreen({
             </div>
           </PaperCard>
 
-          <PaperCard className="p-2.5 px-5 pb-5">
+          <PaperCard className={surface}>
             <SectionHeading
               title="Compras a meses"
               action={
-                view.purchases.length > 3 ? (
+                view.purchases.length > 0 ? (
                   <button
                     type="button"
                     onClick={onOpenAllPurchases}
                     className="inline-flex min-h-11 items-center text-aux font-semibold text-primary"
                   >
-                    Ver las {view.purchases.length}
+                    Ver todas
                   </button>
                 ) : null
               }

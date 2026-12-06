@@ -142,7 +142,7 @@ describe("DashboardScreen", () => {
       retry: vi.fn(),
     });
     renderScreen();
-    expect(screen.queryByText("Hola")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mis finanzas")).not.toBeInTheDocument();
     expect(document.querySelectorAll("[class*='animate-pulse']").length).toBeGreaterThan(0);
   });
 
@@ -160,7 +160,7 @@ describe("DashboardScreen", () => {
     expect(retry).toHaveBeenCalled();
   });
 
-  it("renders the greeting header with the current date", () => {
+  it("renders the finance header with the current date", () => {
     mockUseDashboardSummary.mockReturnValue({
       summary: makeSummary(),
       isLoading: false,
@@ -168,7 +168,7 @@ describe("DashboardScreen", () => {
       retry: vi.fn(),
     });
     renderScreen();
-    expect(screen.getByText("Hola")).toBeInTheDocument();
+    expect(screen.getByText("Mis finanzas")).toBeInTheDocument();
     expect(screen.getByText("Viernes 20 de noviembre")).toBeInTheDocument();
   });
 
@@ -195,6 +195,26 @@ describe("DashboardScreen", () => {
     expect(screen.getByText(/PLATA vence en/)).toBeInTheDocument();
   });
 
+  it("muestra el aviso de hoy por encima de todo y también en el siguiente mes", async () => {
+    mockUseDashboardSummary.mockImplementation((month) => ({
+      summary: computeDashboardSummary({
+        transactions: baseTransactions,
+        cards: baseCards,
+        fixedPayments: baseFixed,
+        settings: baseSettings,
+      }, month, { today: new Date(2026, 10, 22) }),
+      isLoading: false, error: null, retry: vi.fn(),
+    }));
+    renderScreen();
+
+    const notice = screen.getByRole("link", { name: /PLATA vence hoy/ });
+    const heading = screen.getByRole("heading", { name: "Mis finanzas" });
+    expect(notice.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await userEvent.click(screen.getByText("Diciembre"));
+    expect(screen.getByRole("link", { name: /PLATA vence hoy/ })).toBeInTheDocument();
+  });
+
   it("hides the urgent notice when there is no upcoming payment", () => {
     const summary = makeSummary({ urgentPayment: null });
     mockUseDashboardSummary.mockReturnValue({
@@ -212,7 +232,7 @@ describe("DashboardScreen", () => {
     renderScreen();
     expect(screen.getByText("Primera quincena")).toBeInTheDocument();
     expect(screen.getByText("Segunda quincena")).toBeInTheDocument();
-    expect(screen.getByRole("link", {name:"Configurar ingresos"})).toHaveAttribute("href","/settings");
+    expect(screen.getByRole("link", {name:"Configurar ingresos"})).toHaveAttribute("href","/settings#ingresos-y-moneda");
     expect(screen.getByRole("heading", {name:"Gasto promedio por categoría"})).toBeInTheDocument();
     expect(screen.queryByRole("heading", {name:"Pagos fijos"})).not.toBeInTheDocument();
   });
@@ -239,7 +259,7 @@ describe("DashboardScreen", () => {
       retry: vi.fn(),
     });
     renderScreen();
-    expect(screen.getByText("Últimos movimientos")).toBeInTheDocument();
+    expect(screen.getByText("Movimientos recientes")).toBeInTheDocument();
     expect(screen.getByText("Cena Adobe Pizza")).toBeInTheDocument();
     expect(screen.getByText("−$1,000.00")).toBeInTheDocument();
   });

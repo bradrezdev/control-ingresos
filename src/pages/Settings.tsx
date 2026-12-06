@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Check } from "lucide-react";
+import { Check, ChevronRight, Compass } from "lucide-react";
+import { Link, useLocation } from "react-router";
 import { motion } from "motion/react";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { PaperCard, ScreenHeader, SectionHeading } from "@/components/ui/design";
@@ -11,13 +12,11 @@ import { IncomeScheduleSchema, type IncomeSchedule } from "@/db/schemas/settings
 import { formatExactAmount, parseExactAmount } from "@/lib/money/parseExactAmount";
 import { Select } from "@/components/ui/Select";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
-import { CurrencyInput } from "@/components/form/CurrencyInput";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { fadeIn } from "@/components/motion/variants";
 import { useLiveSettings } from "@/hooks/useLiveSettings";
 import { useSettingsStore } from "@/stores/settingsStore";
-import { centsToDisplay } from "@/lib/money/format";
-import { cn } from "@/lib/cn";
+import { Button } from "@/components/ui/Button";
 import { BackupSection } from "@/features/backup";
 
 const CURRENCY_OPTIONS: Array<{ value: string; label: string }> = [
@@ -43,9 +42,6 @@ const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => ({
 const LAST_DAY = { value: "end_of_month", label: "Último día del mes" };
 
 const settingsSchema = z.object({
-  monthlyLimit: z
-    .number({ error: "Ingresa un monto válido" })
-    .nonnegative("El límite no puede ser negativo"),
   currency: z.string().length(3, "Código de moneda inválido"),
   frequency: z.enum(["none", "weekly", "semimonthly", "monthly"]),
   incomeAmount: z.string(),
@@ -98,6 +94,7 @@ function incomeFormValues(schedule?: IncomeSchedule) {
 
 export function Settings(): React.JSX.Element {
   const live = useLiveSettings();
+  const {hash} = useLocation();
   const save = useSettingsStore((s) => s.save);
   const [saveError, setSaveError] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
@@ -107,19 +104,17 @@ export function Settings(): React.JSX.Element {
     register,
     handleSubmit,
     reset,
-    setValue,
     watch,
     formState: { errors, isDirty },
   } = useForm<SettingsFormValues>({
     resolver: zodResolver(settingsSchema),
-    defaultValues: { monthlyLimit: 0, currency: "MXN", ...incomeFormValues() },
+    defaultValues: { currency: "MXN", ...incomeFormValues() },
   });
 
   // Re-seed the form whenever the persisted settings change.
   useEffect(() => {
     if (!live) return;
     reset({
-      monthlyLimit: centsToDisplay(live.monthlyLimit),
       currency: live.currency,
       ...incomeFormValues(live.incomeSchedule),
     });
@@ -127,7 +122,13 @@ export function Settings(): React.JSX.Element {
 
   const frequency = watch("frequency");
   const watchedCurrency = watch("currency");
-  const watchedMonthlyLimit = watch("monthlyLimit");
+  const hasSettings = live !== undefined;
+  useEffect(() => {
+    if (!hasSettings || hash !== "#ingresos-y-moneda") return;
+    const heading = document.getElementById("ingresos-y-moneda-titulo");
+    heading?.focus({preventScroll:true});
+    heading?.scrollIntoView?.({block:"start"});
+  }, [hasSettings, hash]);
 
   async function onSubmit(values: SettingsFormValues): Promise<void> {
     if (!isDirty || submitting) return;
@@ -135,11 +136,8 @@ export function Settings(): React.JSX.Element {
     setSavedAt(null);
     setSaveError(false);
     try {
-      // The form works in display units; the store keeps integer cents.
-      const cents = Math.round(values.monthlyLimit * 100);
       const schedule = parseSchedule(values);
       await save({
-        monthlyLimit: cents,
         currency: values.currency,
         incomeSchedule: schedule?.data,
       });
@@ -174,8 +172,6 @@ export function Settings(): React.JSX.Element {
     );
   }
 
-  // Gray with secondary text only while there is nothing to save; primary
-  // as soon as the form is dirty (REDESIGN §Fase 4 "Ajustes").
   const saveDisabled = !isDirty || submitting;
 
   return (
@@ -186,89 +182,29 @@ export function Settings(): React.JSX.Element {
           back={{ to: "/", label: "Volver" }}
         />
 
-        <PaperCard className="p-5">
-          <SectionHeading title="Apariencia" />
-          <p className="mt-1 text-aux text-muted">
-            Elige el tema visual de la aplicación.
-          </p>
-          <div className="mt-3">
-            <ThemeToggle size="md" />
-          </div>
-        </PaperCard>
+        <PaperCard id="ingresos-y-moneda" aria-labelledby="ingresos-y-moneda-titulo" className="p-5">
+          <h2 id="ingresos-y-moneda-titulo" tabIndex={-1} className="scroll-m-4 text-title font-bold tracking-tight text-primary">
+            Ingresos y moneda
+          </h2>
+          <p className="mt-1 text-aux text-muted">Configura cuándo cobras para estimar tu balance. No se crean movimientos.</p>
 
-        <PaperCard className="p-5">
-          <SectionHeading title="Presupuesto y moneda" />
-          <p className="mt-1 text-aux text-muted">
-            Define tu límite mensual y la moneda de los montos.
-          </p>
-          <form
-            onSubmit={handleSubmit(onSubmit)}
-            className="mt-4 space-y-5"
-            noValidate
-          >
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="monthlyLimit"
-                className="text-sm font-medium text-[var(--color-text-body)]"
-              >
-                Límite mensual
-              </label>
-              <CurrencyInput
-                id="monthlyLimit"
-                value={Math.round((watchedMonthlyLimit ?? 0) * 100)}
-                currency={watchedCurrency || live.currency}
-                onChangeCents={(cents) =>
-                  setValue("monthlyLimit", cents / 100, { shouldDirty: true })
-                }
-                invalid={!!errors.monthlyLimit}
-              />
-              {errors.monthlyLimit ? (
-                <p
-                  role="alert"
-                  className="text-xs text-[var(--color-danger)] mt-1"
-                >
-                  {errors.monthlyLimit.message}
-                </p>
-              ) : (
-                <p className="text-xs text-[var(--color-text-muted)]">
-                  Este límite se conserva en tus respaldos. El inicio usa el tope de cada tarjeta.
-                </p>
-              )}
-              {/* Hidden field for react-hook-form registration; the
-                  CurrencyInput is the visible controlled surface. */}
-              <input type="hidden" {...register("monthlyLimit")} />
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="currency"
-                className="text-sm font-medium text-[var(--color-text-body)]"
-              >
-                Moneda
-              </label>
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-5 space-y-4" noValidate>
+            <div className="grid gap-1.5">
+              <label htmlFor="currency" className="text-sm font-semibold">Moneda</label>
               <Select
                 id="currency"
-                options={CURRENCY_OPTIONS}
-                value={watchedCurrency}
-                onChange={(e) =>
-                  setValue("currency", e.target.value, { shouldDirty: true })
-                }
+                options={CURRENCY_OPTIONS.some(option => option.value === live.currency)
+                  ? CURRENCY_OPTIONS
+                  : [...CURRENCY_OPTIONS, {value:live.currency,label:live.currency}]}
+                aria-describedby="currency-help"
+                {...register("currency")}
                 invalid={!!errors.currency}
               />
-              {errors.currency ? (
-                <p
-                  role="alert"
-                  className="text-xs text-[var(--color-danger)] mt-1"
-                >
-                  {errors.currency.message}
-                </p>
-              ) : null}
-              <input type="hidden" {...register("currency")} />
+              <p id="currency-help" className="text-xs text-muted">Cambiarla no convierte los movimientos anteriores.</p>
+              {errors.currency ? <p role="alert" className="text-xs text-danger">{errors.currency.message}</p> : null}
             </div>
 
-            <fieldset className="grid gap-3 border-t border-border-subtle pt-5">
-              <SectionHeading title="Ingresos recurrentes" />
-              <p className="text-aux text-muted">Estima cuánto recibirás para cubrir tus compromisos. No crea movimientos.</p>
+            <div className="grid gap-3 border-t border-border-subtle pt-4">
               <div className="grid gap-1.5">
                 <label htmlFor="income-frequency" className="text-sm font-medium">Frecuencia de cobro</label>
                 <Select id="income-frequency" options={FREQUENCY_OPTIONS} {...register("frequency")} />
@@ -318,21 +254,12 @@ export function Settings(): React.JSX.Element {
                   )}
                 </div>
               ) : null}
-            </fieldset>
+            </div>
 
             <div className="flex flex-col gap-2 pt-1">
-              <button
-                type="submit"
-                disabled={saveDisabled}
-                className={cn(
-                  "h-[52px] w-full rounded-full text-base font-bold transition-colors duration-fast ease-out-soft",
-                  saveDisabled
-                    ? "cursor-default bg-segment text-text-secondary"
-                    : "bg-button text-hero-text hover:bg-primary-hover active:scale-[0.98]",
-                )}
-              >
+              <Button type="submit" disabled={saveDisabled} loading={submitting} size="cta" className="w-full rounded-pill">
                 Guardar cambios
-              </button>
+              </Button>
 
               {saveError ? <p role="alert" className="text-sm text-danger">No se pudieron guardar los cambios. Intenta de nuevo.</p> : null}
               {savedAt && !isDirty ? (
@@ -350,6 +277,23 @@ export function Settings(): React.JSX.Element {
               ) : null}
             </div>
           </form>
+        </PaperCard>
+
+        <PaperCard className="p-5">
+          <SectionHeading title="Apariencia" />
+          <p className="mt-1 text-aux text-muted">Elige el tema visual de la aplicación.</p>
+          <div className="mt-3"><ThemeToggle size="md" /></div>
+        </PaperCard>
+
+        <PaperCard className="p-1">
+          <Link to="/recorrido" aria-label="Recorrido de la app" className="flex min-h-14 items-center gap-3 rounded-lg px-4 py-3 text-ink hover:bg-day">
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-blue-bg text-primary"><Compass className="size-5" aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold">Recorrido de la app</span>
+              <span className="block text-aux text-muted">Ingresos, tarjetas y movimientos</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-muted" aria-hidden />
+          </Link>
         </PaperCard>
 
         <BackupSection />

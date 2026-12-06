@@ -20,10 +20,10 @@ export function PurchaseSimulation({ data, income, draft }: PurchaseSimulationCo
   const result = open ? simulatePurchase(data, draft, income) : null;
 
   return (
-    <PaperCard className="px-5">
+    <PaperCard className="bg-accent-card px-5">
       <button
         type="button"
-        className="flex min-h-12 w-full items-center gap-2 rounded-md text-left text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="flex min-h-14 w-full items-center gap-2 rounded-md text-left text-sm font-semibold text-primary focus-visible:outline-2 focus-visible:outline-offset-2"
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(!open)}

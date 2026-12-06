@@ -70,13 +70,15 @@ export function CardCarousel({
     <div className="min-w-0">
       {multiple ? (
         <div className="mb-1 flex items-center justify-between text-xs text-muted">
-          <span>{activeIndex + 1} de {items.length}</span>
+          <span className="font-semibold tabular-nums">
+            {activeIndex + 1} de {items.length}<span className="ml-1.5 font-normal">· Desliza</span>
+          </span>
           <div className="flex gap-1">
             <button
               type="button"
               aria-label="Tarjeta anterior"
               disabled={activeIndex === 0}
-              className="grid size-11 place-items-center rounded-full text-primary hover:bg-day disabled:text-muted disabled:opacity-50"
+              className="grid size-11 place-items-center rounded-full bg-surface-inset text-primary hover:bg-primary/10 disabled:text-muted disabled:opacity-50"
               onClick={() => scrollToIndex(activeIndex - 1)}
             >
               <ChevronLeft className="size-4" aria-hidden />
@@ -85,7 +87,7 @@ export function CardCarousel({
               type="button"
               aria-label="Siguiente tarjeta"
               disabled={activeIndex === items.length - 1}
-              className="grid size-11 place-items-center rounded-full text-primary hover:bg-day disabled:text-muted disabled:opacity-50"
+              className="grid size-11 place-items-center rounded-full bg-surface-inset text-primary hover:bg-primary/10 disabled:text-muted disabled:opacity-50"
               onClick={() => scrollToIndex(activeIndex + 1)}
             >
               <ChevronRight className="size-4" aria-hidden />
@@ -98,7 +100,7 @@ export function CardCarousel({
         role="region"
         aria-label={label}
         tabIndex={multiple ? 0 : undefined}
-        className="relative flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
+        className="relative flex min-w-0 snap-x snap-mandatory gap-3 overflow-x-auto pb-1 outline-offset-2 focus-visible:outline-2 focus-visible:outline-primary"
         onKeyDown={(event) => {
           if (event.target !== event.currentTarget || !multiple) return;
           const direction = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
@@ -135,7 +137,7 @@ export function CardCarousel({
             aria-current={item.id === visibleId ? "true" : undefined}
             className={cn(
               "min-w-0 shrink-0 snap-start",
-              variant === "preview" && multiple ? "basis-[86%] sm:basis-[70%]" : "basis-full",
+              variant === "preview" && multiple ? "basis-[91%] sm:basis-[85%]" : "basis-full",
             )}
           >
             {item.content}

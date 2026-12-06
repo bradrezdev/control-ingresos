@@ -21,7 +21,7 @@ export function HeroCard({
   return (
     <Component
       className={cn(
-        "bg-hero text-hero-text rounded-hero overflow-hidden",
+        "finance-hero min-w-0 overflow-hidden rounded-hero bg-hero text-hero-text",
         className,
       )}
       {...props}
