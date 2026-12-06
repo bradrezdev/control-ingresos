@@ -15,7 +15,7 @@ import { BrowserRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import type { Card, Transaction } from "@/db/schemas";
 import { computeDashboardSummary } from "../computeDashboardSummary";
-import { CardPaymentsSection } from "./CardPaymentsSection";
+import { CardBudgetsSection } from "./PlanningSections";
 import { RecentTransactionsSection } from "./RecentTransactionsSection";
 import { UrgentNotice } from "./UrgentNotice";
 
@@ -57,7 +57,7 @@ const transactions: Transaction[] = [
     amount: 100_000,
     currency: "MXN",
     description: "Sábado de compra",
-    date: "2026-11-20",
+    date: "2026-11-17",
     category: "Comida",
     paymentMethod: "credit",
     cardId: "card-1",
@@ -73,6 +73,7 @@ const transactions: Transaction[] = [
     paymentMethod: "credit",
     cardId: "card-2",
   },
+  {id:"today",type:"expense",paymentMethod:"cash",date:"2026-11-20",description:"Compra",amount:100,currency:"MXN"},
 ];
 
 const summary = computeDashboardSummary(
@@ -91,23 +92,10 @@ function renderWithRouter(ui: React.JSX.Element): ReturnType<typeof render> {
 }
 
 describe("dashboard display of engine UTC dates", () => {
-  it("CardPaymentsSection shows 'Vence el 22 de noviembre' for the 2026-11-22T00:00:00.000Z payment", () => {
-    renderWithRouter(<CardPaymentsSection summary={summary} />);
-
-    expect(screen.getByText("Vence el 22 de noviembre")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Vence el 21 de noviembre"),
-    ).not.toBeInTheDocument();
-  });
-
-  it("CardPaymentsSection keeps the overdue row on its real calendar day", () => {
-    renderWithRouter(<CardPaymentsSection summary={summary} />);
-
-    // Mercado Pago: cut Nov 5 + 5 days → 2026-11-10T00:00:00.000Z (overdue).
-    expect(screen.getByText("Venció el 10 de noviembre")).toBeInTheDocument();
-    expect(
-      screen.queryByText("Venció el 9 de noviembre"),
-    ).not.toBeInTheDocument();
+  it("shows the credit deadline without shifting it to the previous day", () => {
+    renderWithRouter(<CardBudgetsSection summary={summary} />);
+    expect(screen.getByText("22 nov")).toBeInTheDocument();
+    expect(screen.queryByText("21 nov")).not.toBeInTheDocument();
   });
 
   it("UrgentNotice shows the engine payment day '22 de noviembre'", () => {

@@ -172,29 +172,15 @@ describe("DashboardScreen", () => {
     expect(screen.getByText("Viernes 20 de noviembre")).toBeInTheDocument();
   });
 
-  it("renders the pace chip 'Vas al ritmo' when spending is within progress", () => {
-    const summary = makeSummary({ paceOk: true, isCurrentMonth: true });
-    mockUseDashboardSummary.mockReturnValue({
-      summary,
-      isLoading: false,
-      error: null,
-      retry: vi.fn(),
-    });
+  it("puts the card budgets first and removes the old monthly budget", () => {
+    mockUseDashboardSummary.mockReturnValue({summary:makeSummary(),isLoading:false,error:null,retry:vi.fn()});
     renderScreen();
-    expect(screen.getByText("Vas al ritmo")).toBeInTheDocument();
-    expect(screen.queryByText("Vas rápido")).not.toBeInTheDocument();
-  });
-
-  it("renders the pace chip 'Vas rápido' when spending outpaces progress", () => {
-    const summary = makeSummary({ paceOk: false, isCurrentMonth: true });
-    mockUseDashboardSummary.mockReturnValue({
-      summary,
-      isLoading: false,
-      error: null,
-      retry: vi.fn(),
-    });
-    renderScreen();
-    expect(screen.getByText("Vas rápido")).toBeInTheDocument();
+    const headings = screen.getAllByRole("heading", {level:2});
+    expect(headings[0]).toHaveTextContent("Mis tarjetas");
+    expect(headings[1]).toHaveTextContent("Pagos por quincena");
+    expect(screen.getByRole("link", {name:"Configurar presupuesto de PLATA"}))
+      .toHaveAttribute("href","/cards?sheet=edit&id=card-1");
+    expect(screen.queryByText(/Disponible en noviembre/i)).not.toBeInTheDocument();
   });
 
   it("shows the urgent notice when a payment is due within 5 days", () => {
@@ -221,43 +207,14 @@ describe("DashboardScreen", () => {
     expect(screen.queryByText(/vence en/)).not.toBeInTheDocument();
   });
 
-  it("marks overdue card payments with the 'Pasado' chip", () => {
-    const summary = makeSummary();
-    mockUseDashboardSummary.mockReturnValue({
-      summary,
-      isLoading: false,
-      error: null,
-      retry: vi.fn(),
-    });
+  it("shows both halves, the income setup link and the historical averages", () => {
+    mockUseDashboardSummary.mockReturnValue({summary:makeSummary(),isLoading:false,error:null,retry:vi.fn()});
     renderScreen();
-    expect(screen.getByText("Pasado")).toBeInTheDocument();
-  });
-
-  it("shows an empty state for card payments with a call to action", () => {
-    const summary = makeSummary({ cardPayments: [], urgentPayment: null });
-    mockUseDashboardSummary.mockReturnValue({
-      summary,
-      isLoading: false,
-      error: null,
-      retry: vi.fn(),
-    });
-    renderScreen();
-    expect(screen.getByText("Sin pagos de tarjetas para este mes.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Agregar movimiento" })).toBeInTheDocument();
-  });
-
-  it("renders fixed payments with a stacked bar and the top three items", () => {
-    const summary = makeSummary();
-    mockUseDashboardSummary.mockReturnValue({
-      summary,
-      isLoading: false,
-      error: null,
-      retry: vi.fn(),
-    });
-    renderScreen();
-    expect(screen.getByRole("heading", { name: "Pagos fijos" })).toBeInTheDocument();
-    expect(screen.getByText("Renta")).toBeInTheDocument();
-    expect(screen.getByText("Gasolina")).toBeInTheDocument();
+    expect(screen.getByText("Primera quincena")).toBeInTheDocument();
+    expect(screen.getByText("Segunda quincena")).toBeInTheDocument();
+    expect(screen.getByRole("link", {name:"Configurar ingresos"})).toHaveAttribute("href","/settings");
+    expect(screen.getByRole("heading", {name:"Gasto promedio por categoría"})).toBeInTheDocument();
+    expect(screen.queryByRole("heading", {name:"Pagos fijos"})).not.toBeInTheDocument();
   });
 
   it("renders the MSI debt section with the total and term rows", () => {

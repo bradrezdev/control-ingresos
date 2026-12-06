@@ -1,13 +1,8 @@
 import { format, getDaysInMonth, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
-import type { Card, FixedPayment, Transaction } from "@/db/schemas";
-import {
-  computeMonthlySpending,
-  computeFixedPaymentsForMonth,
-  computePaymentForCurrentMonth,
-} from "@/engine/budget";
-import { computeActivePaymentDate } from "@/engine/cycle";
-import { isFixedPaymentDueThisMonth } from "@/engine/fixedPayments";
+import type { Card, Transaction } from "@/db/schemas";
+import { computeCategoryAverages, computeMonthlyPlanning, computeProjectedBalance } from "@/engine/planning";
+import { cutDateOf, computeNextDeadline, daysBetween, parseIsoDay, referenceDate } from "@/engine/wallet";
 import { summarizeMsiByTenure } from "@/engine/msiSummary";
 import { addMonths } from "@/lib/date/cycle";
 import { toIsoDateString } from "@/lib/date/format";
@@ -15,8 +10,6 @@ import type {
   DashboardData,
   DashboardSummary,
   SelectedMonth,
-  FixedPaymentRow,
-  CardPaymentRow,
   MsiGroupRow,
   RecentTransactionRow,
 } from "./types";
@@ -61,12 +54,6 @@ function categoryColors(category?: string) {
   return CATEGORY_PALETTE[index]!;
 }
 
-function daysUntilUTC(from: Date, to: Date): number {
-  const a = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
-  const b = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate());
-  return Math.round((b - a) / 86_400_000);
-}
-
 function accountNameForTransaction(
   tx: Transaction,
   cardById: Map<string, Card>,
@@ -76,56 +63,6 @@ function accountNameForTransaction(
     if (card) return card.bank;
   }
   return PAYMENT_METHOD_LABELS[tx.paymentMethod] ?? tx.paymentMethod;
-}
-
-function buildFixedPaymentRows(
-  fixedPayments: FixedPayment[],
-  refDate: Date,
-): { rows: FixedPaymentRow[]; total: number } {
-  const due = fixedPayments.filter((fp) =>
-    isFixedPaymentDueThisMonth(fp, refDate),
-  );
-  const sorted = [...due].sort(
-    (a, b) => b.amount - a.amount || a.description.localeCompare(b.description),
-  );
-  const total = sorted.reduce((sum, fp) => sum + fp.amount, 0);
-  const rows = sorted.map((fp) => ({
-    id: fp.id,
-    label: fp.description,
-    amountCents: fp.amount,
-  }));
-  return { rows, total };
-}
-
-function buildCardPaymentRows(
-  cards: Card[],
-  transactions: Transaction[],
-  refDate: Date,
-  today: Date,
-): { rows: CardPaymentRow[]; total: number } {
-  const rows: CardPaymentRow[] = [];
-  for (const card of cards) {
-    if (card.cardType !== "credit") continue;
-    const amount = computePaymentForCurrentMonth(card.id, transactions, refDate);
-    if (amount <= 0) continue;
-    const paymentDate = computeActivePaymentDate(card, refDate);
-    const daysUntil = daysUntilUTC(today, paymentDate);
-    rows.push({
-      cardId: card.id,
-      bank: card.bank,
-      amountCents: amount,
-      paymentDate,
-      daysUntil,
-      isOverdue: daysUntil < 0,
-    });
-  }
-
-  rows.sort(
-    (a, b) => Number(a.isOverdue) - Number(b.isOverdue) || a.paymentDate.getTime() - b.paymentDate.getTime(),
-  );
-
-  const total = rows.reduce((sum, r) => sum + r.amountCents, 0);
-  return { rows, total };
 }
 
 function buildMsiGroups(
@@ -205,29 +142,35 @@ export function computeDashboardSummary(
 
   const { transactions, cards, fixedPayments, settings } = data;
 
-  const { total: spendingTotal } = computeMonthlySpending(transactions, refDate);
-  const fixedTotal = computeFixedPaymentsForMonth(fixedPayments, refDate);
-  const usedCents = spendingTotal + fixedTotal;
-
-  const limitCents = settings.monthlyLimit;
-  const availableCents = limitCents > 0 ? limitCents - usedCents : 0;
-  const usedPercent =
-    limitCents > 0 ? Math.round((usedCents / limitCents) * 100) : 0;
-
-  const currentDay = today.getDate();
-  const daysInMonth = getDaysInMonth(refDate);
-  const progressPercent = Math.min(
-    100,
-    Math.round((currentDay / daysInMonth) * 100),
-  );
-
-  const fixed = buildFixedPaymentRows(fixedPayments, refDate);
-  const cardsResult = buildCardPaymentRows(cards, transactions, refDate, today);
-  const msi = buildMsiGroups(transactions, refDate);
+  const engineToday = referenceDate(today);
+  const engineRef = referenceDate(refDate);
+  const dataForPlanning = {cards, transactions, fixedPayments, currency:settings.currency};
+  const planning = computeMonthlyPlanning(dataForPlanning, engineRef);
+  const displayRef = selectedMonth === "current" ? engineRef : parseIsoDay(`${engineRef.toISOString().slice(0,7)}-01`);
+  const activeCards = cards.filter(card => !card.archived).sort((a,b) => a.priority - b.priority)
+    .map(card => ({
+      card, budget:planning.cardBudgets[card.id]!,
+      cutDate: card.cardType === "credit" ? cutDateOf(card, displayRef) : null,
+      paymentDate: card.cardType === "credit" ? computeNextDeadline(card, displayRef).due : null,
+    }));
+  const msi = buildMsiGroups(transactions, engineRef);
   const recent = buildRecentTransactions(transactions, cards, refDate);
-
-  const urgentPayment =
-    cardsResult.rows.find((r) => !r.isOverdue && r.daysUntil >= 0 && r.daysUntil <= 5) ?? null;
+  const firstUrgent = planning.obligations
+    .filter(event => event.credit && activeCards.some(({card}) => card.id === event.cardId))
+    .map(event => ({ ...event, daysUntil:daysBetween(engineToday,parseIsoDay(event.date)) }))
+    .filter(event => event.daysUntil >= 0 && event.daysUntil <= 5)
+    .sort((a,b) => a.date.localeCompare(b.date))[0];
+  const urgentCard = activeCards.find(({card}) => card.id === firstUrgent?.cardId)?.card;
+  const urgentPayment = firstUrgent && urgentCard ? {
+    bank:urgentCard.bank,
+    cardId:urgentCard.id,
+    amountCents:planning.obligations
+      .filter(event => event.credit && event.cardId === urgentCard.id && event.date === firstUrgent.date)
+      .reduce((sum,event) => sum + event.amountCents,0),
+    paymentDate:parseIsoDay(firstUrgent.date),
+    daysUntil:firstUrgent.daysUntil,
+    isOverdue:false,
+  } : null;
 
   const nextRefDate = addMonths(today, 1);
 
@@ -240,19 +183,11 @@ export function computeDashboardSummary(
     longDate: formatLongDate(today),
     refDate,
     isCurrentMonth: isCurrentMonth(refDate, today),
-    limitCents,
-    usedCents,
-    availableCents,
-    usedPercent,
-    progressPercent,
-    paceOk: usedPercent <= progressPercent,
-    fixedTotalCents: fixed.total,
-    fixedPayments: {
-      top: fixed.rows.slice(0, 3),
-      others: fixed.rows.slice(3),
-    },
-    cardTotalCents: cardsResult.total,
-    cardPayments: cardsResult.rows,
+    lastDay:getDaysInMonth(refDate),
+    activeCards,
+    payments:planning.payments,
+    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef),
+    categoryAverages:computeCategoryAverages(dataForPlanning,engineToday),
     urgentPayment,
     msiTotalDebt: msi.totalDebt,
     msiActiveCount: msi.activeCount,

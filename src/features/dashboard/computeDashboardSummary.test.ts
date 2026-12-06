@@ -25,8 +25,8 @@ const cards: Card[] = [
     daysToPayAfterCut: 5,
     creditLimit: 1_000_000,
     priority: 0,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "card-2",
@@ -37,8 +37,8 @@ const cards: Card[] = [
     daysToPayAfterCut: 5,
     creditLimit: 500_000,
     priority: 1,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "card-3",
@@ -46,8 +46,8 @@ const cards: Card[] = [
     holderName: "Usuario",
     cardType: "debit",
     priority: 2,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
 ];
 
@@ -95,8 +95,8 @@ const fixedPayments: FixedPayment[] = [
     paymentDay: 1,
     period: "monthly",
     paymentMethod: "debit",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "fp-2",
@@ -105,8 +105,8 @@ const fixedPayments: FixedPayment[] = [
     paymentDay: 5,
     period: "monthly",
     paymentMethod: "cash",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "fp-3",
@@ -115,8 +115,8 @@ const fixedPayments: FixedPayment[] = [
     paymentDay: 10,
     period: "monthly",
     paymentMethod: "debit",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
   {
     id: "fp-4",
@@ -125,97 +125,36 @@ const fixedPayments: FixedPayment[] = [
     paymentDay: 10,
     period: "monthly",
     paymentMethod: "debit",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
   },
 ];
 
 const data = { transactions, cards, fixedPayments, settings };
 
 describe("computeDashboardSummary", () => {
-  it("calculates used amount as monthly spending plus fixed payments", () => {
-    const summary = computeDashboardSummary(data, "current", { today });
-    // Gasto directo $1,000 + MSI $200 + fijos $1,170,000 = $1,290,000
-    expect(summary.usedCents).toBe(1_290_000);
-    expect(summary.availableCents).toBe(1_210_000);
-  });
-
-  it("reports pace as 'ok' when used % is within month progress %", () => {
-    const summary = computeDashboardSummary(data, "current", { today });
-    expect(summary.usedPercent).toBe(52);
-    expect(summary.progressPercent).toBe(67);
-    expect(summary.paceOk).toBe(true);
-  });
-
-  it("flags 'Vas rápido' when spending outpaces month progress", () => {
-    const highLimit = { ...settings, monthlyLimit: 1_500_000 };
-    const summary = computeDashboardSummary(
-      { ...data, settings: highLimit },
-      "current",
-      { today },
-    );
-    expect(summary.usedPercent).toBe(86);
-    expect(summary.paceOk).toBe(false);
-  });
-
-  it("reports used percent above 100% without capping the value", () => {
-    const lowLimit = { ...settings, monthlyLimit: 1_000_000 };
-    const summary = computeDashboardSummary(
-      { ...data, settings: lowLimit },
-      "current",
-      { today },
-    );
-    expect(summary.usedPercent).toBe(129);
-    expect(summary.paceOk).toBe(false);
-  });
-
-  it("returns zero available and no percent when limit is not configured", () => {
-    const noLimit = { ...settings, monthlyLimit: 0 };
-    const summary = computeDashboardSummary(
-      { ...data, settings: noLimit },
-      "current",
-      { today },
-    );
-    expect(summary.limitCents).toBe(0);
-    expect(summary.availableCents).toBe(0);
-    expect(summary.usedPercent).toBe(0);
+  it("separates card budget, fortnight dues and direct commitments in the balance", () => {
+    const summary = computeDashboardSummary({
+      ...data,
+      cards: [{...cards[0]!, monthlySpendingLimit:400_000}, ...cards.slice(1)],
+      settings:{...settings, incomeSchedule:{frequency:"monthly",amountCents:1_500_000,payDay:15}},
+    }, "current", {today});
+    expect(summary.activeCards[0]?.budget.availableCents).toBe(300_000);
+    expect(summary.payments).toEqual({firstCents:20_000,secondCents:100_000,totalCents:120_000});
+    expect(summary.balance?.obligationsCents).toBe(1_290_000);
+    expect(summary.balance?.balanceCents).toBe(210_000);
   });
 
   it("selects the nearest upcoming card payment within 5 days as urgent", () => {
     const summary = computeDashboardSummary(data, "current", { today });
-    expect(summary.urgentPayment).not.toBeNull();
-    expect(summary.urgentPayment?.bank).toBe("PLATA");
-    expect(summary.urgentPayment?.daysUntil).toBe(2);
+    expect(summary.urgentPayment).toMatchObject({bank:"PLATA", daysUntil:2, amountCents:100_000});
   });
 
-  it("does not mark an overdue payment as urgent", () => {
-    const summary = computeDashboardSummary(data, "current", { today });
-    const overdue = summary.cardPayments.find((r) => r.bank === "Mercado Pago");
-    expect(overdue?.isOverdue).toBe(true);
-    expect(summary.urgentPayment?.bank).not.toBe("Mercado Pago");
-  });
-
-  it("excludes debit cards and zero-amount cards from payment list", () => {
-    const summary = computeDashboardSummary(data, "current", { today });
-    const banks = summary.cardPayments.map((r) => r.bank);
-    expect(banks).toContain("PLATA");
-    expect(banks).toContain("Mercado Pago");
-    expect(banks).not.toContain("Débito BBVA");
-  });
-
-  it("sorts upcoming card payments first and moves overdue payments to the end", () => {
-    const summary = computeDashboardSummary(data, "current", { today });
-    expect(summary.cardPayments[0]!.isOverdue).toBe(false);
-    expect(summary.cardPayments[summary.cardPayments.length - 1]!.isOverdue).toBe(true);
-  });
-
-  it("breaks fixed payments into top three and the rest", () => {
-    const summary = computeDashboardSummary(data, "current", { today });
-    expect(summary.fixedPayments.top).toHaveLength(3);
-    expect(summary.fixedPayments.others).toHaveLength(1);
-    expect(summary.fixedPayments.top[0]!.label).toBe("Renta");
-    expect(summary.fixedPayments.others[0]!.label).toBe("iCloud");
-    expect(summary.fixedTotalCents).toBe(1_170_000);
+  it("filters archived cards from the carousel without dropping their dues", () => {
+    const summary = computeDashboardSummary({...data,cards:[{...cards[0]!,archived:true},...cards.slice(1)]}, "current", {today});
+    expect(summary.activeCards.map(({card})=>card.bank)).toEqual(["Mercado Pago","Débito BBVA"]);
+    expect(summary.payments.totalCents).toBe(120_000);
+    expect(summary.urgentPayment).toBeNull();
   });
 
   it("summarises MSI debt by tenure and computes percent relative to the largest", () => {
@@ -284,7 +223,7 @@ describe("computeDashboardSummary — fechas del motor (convención UTC)", () =>
       amount: 100_000,
       currency: "MXN",
       description: "Sábado de compra",
-      date: "2026-11-20",
+      date: "2026-11-17",
       category: "Comida",
       paymentMethod: "credit",
       cardId: "card-1",
@@ -300,6 +239,7 @@ describe("computeDashboardSummary — fechas del motor (convención UTC)", () =>
       paymentMethod: "credit",
       cardId: "card-2",
     },
+    {id:"today",type:"expense",paymentMethod:"cash",date:"2026-11-20",description:"Compra",amount:100,currency:"MXN"},
   ];
 
   const tzData = {
@@ -313,7 +253,7 @@ describe("computeDashboardSummary — fechas del motor (convención UTC)", () =>
     const summary = computeDashboardSummary(tzData, "current", {
       today: todayNoonUtc,
     });
-    const plata = summary.cardPayments.find((r) => r.bank === "PLATA");
+    const plata = summary.urgentPayment;
     expect(plata?.paymentDate.toISOString()).toBe("2026-11-22T00:00:00.000Z");
     expect(plata?.daysUntil).toBe(2);
   });
@@ -322,7 +262,7 @@ describe("computeDashboardSummary — fechas del motor (convención UTC)", () =>
     const summary = computeDashboardSummary(tzData, "current", {
       today: todayNoonUtc,
     });
-    const plata = summary.cardPayments.find((r) => r.bank === "PLATA");
+    const plata = summary.urgentPayment;
     expect(formatDayAndMonth(utcDateToLocal(plata!.paymentDate))).toBe(
       "22 de noviembre",
     );
@@ -332,7 +272,7 @@ describe("computeDashboardSummary — fechas del motor (convención UTC)", () =>
     const summary = computeDashboardSummary(tzData, "current", {
       today: todayNoonUtc,
     });
-    const recent = summary.recentTransactions.find((r) => r.id === "tx-1");
+    const recent = summary.recentTransactions.find((r) => r.id === "today");
     // "2026-11-20" must display as 20 nov in any timezone (UTC-6 bug: 19 nov).
     expect(formatShortDay(recent!.date)).toBe("20 nov");
     expect(toIsoDateString(recent!.date)).toBe("2026-11-20");

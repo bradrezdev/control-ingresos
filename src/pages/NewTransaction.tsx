@@ -22,6 +22,7 @@ import {
   useTransactionSubmit,
   type TransactionFormValues_Output,
 } from "@/features/transactions";
+import { useLiveFixedPayments } from "@/hooks/useLiveFixedPayments";
 import { useLiveCards } from "@/hooks/useLiveCards";
 import { useLiveSettings } from "@/hooks/useLiveSettings";
 import { useLiveTransactions } from "@/hooks/useLiveTransactions";
@@ -32,6 +33,7 @@ export function NewTransaction(): React.JSX.Element {
   const cards = useLiveCards();
   const settings = useLiveSettings();
   const transactions = useLiveTransactions();
+  const fixedPayments = useLiveFixedPayments();
   const { createTransaction } = useTransactionSubmit(
     settings?.currency ?? "MXN",
   );
@@ -77,8 +79,12 @@ export function NewTransaction(): React.JSX.Element {
           <TransactionForm
             currency={currency}
             cards={cards}
-            suggestedCategories={collectCategories(transactions ?? [])}
+            suggestedCategories={collectCategories(transactions)}
             onSubmit={handleCreate}
+            simulation={fixedPayments ? {
+              data: { cards, transactions, fixedPayments, currency },
+              income: settings.incomeSchedule,
+            } : undefined}
           />
         ) : (
           <TransactionFormSkeleton />

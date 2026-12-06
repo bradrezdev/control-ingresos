@@ -74,4 +74,22 @@ describe("Settings (redesign T8)", () => {
     expect(await screen.findByText("Cambios guardados")).toBeInTheDocument();
     await waitFor(() => expect(save).toBeDisabled());
   });
+
+  it("saves and removes a weekly income schedule without changing the monthly limit", async () => {
+    renderAt();
+    const user = userEvent.setup();
+    const frequency = await screen.findByLabelText("Frecuencia de cobro");
+    await user.selectOptions(frequency, "weekly");
+    await user.type(screen.getByLabelText("Ingreso neto por cobro"), "3000");
+    await user.type(screen.getByLabelText("Fecha de referencia"), "2026-12-04");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(async () => expect(await settingsRepo.get()).toMatchObject({
+      monthlyLimit: 250_000,
+      incomeSchedule: { frequency: "weekly", amountCents: 300_000, anchorDate: "2026-12-04" },
+    }));
+    await screen.findByText("Cambios guardados");
+    await user.selectOptions(frequency, "none");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+    await waitFor(async () => expect((await settingsRepo.get())?.incomeSchedule).toBeUndefined());
+  });
 });

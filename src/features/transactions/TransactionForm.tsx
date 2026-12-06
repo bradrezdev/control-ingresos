@@ -29,10 +29,12 @@ import { Link } from "react-router";
 import { parseISO } from "date-fns";
 import { Chip, PaperCard, SegmentedControl } from "@/components/ui/design";
 import { AmountInput } from "@/components/form/AmountInput";
+import { NON_CONSUMPTION_CATEGORIES } from "@/engine/planning";
 import { getMsiMonthlyAmount, MSI_TERMS } from "@/engine/msi";
 import { formatDayAndMonth, toIsoDateString } from "@/lib/date/format";
 import { formatCurrency } from "@/lib/money/format";
 import { cn } from "@/lib/cn";
+import { PurchaseSimulation, type PurchaseSimulationContext } from "./PurchaseSimulation";
 import type { Card } from "@/db/schemas/card";
 import type { MsiTerm, Transaction } from "@/db/schemas/transaction";
 
@@ -202,6 +204,7 @@ export interface TransactionFormProps {
   suggestedCategories?: readonly string[];
   onSubmit: (values: TransactionFormValues_Output) => Promise<void> | void;
   onCancel?: () => void;
+  simulation?: PurchaseSimulationContext | undefined;
 }
 
 const fieldInputClass =
@@ -215,6 +218,7 @@ export function TransactionForm({
   suggestedCategories = [],
   onSubmit,
   onCancel,
+  simulation,
 }: TransactionFormProps): React.JSX.Element {
   const isEdit = !!transaction;
 
@@ -267,6 +271,10 @@ export function TransactionForm({
   const watchedCategory = watch("category");
   const watchedDescription = watch("description");
 
+  const showInternalCategories = watchedType === "expense" && watchedMethod === "transfer";
+  const categories = showInternalCategories
+    ? [...new Set([...NON_CONSUMPTION_CATEGORIES, ...suggestedCategories])]
+    : suggestedCategories.filter(category => !NON_CONSUMPTION_CATEGORIES.some(label => label === category));
   const isMsi = watchedType === "expense_msi";
   const accountOptions = accountOptionsFor(watchedType, cards);
 
@@ -481,9 +489,9 @@ export function TransactionForm({
 
         <fieldset className="flex flex-col">
           <legend className={legendClass}>Categoría</legend>
-          {suggestedCategories.length > 0 ? (
+          {categories.length > 0 ? (
             <div className="flex flex-wrap gap-2">
-              {suggestedCategories.map((category) => (
+              {categories.map((category) => (
                 <Chip
                   key={category}
                   variant="inset"
@@ -589,6 +597,23 @@ export function TransactionForm({
           </details>
         ) : null}
       </PaperCard>
+
+      {simulation && !isEdit && watchedType !== "income" ? (
+        <PurchaseSimulation
+          {...simulation}
+          draft={{
+            type: watchedType,
+            amount: watchedAmount,
+            date: watchedDate,
+            paymentMethod: watchedMethod,
+            cardId: watchedCardId,
+            msiMonths: watchedMsiMonths,
+            msiStartDate: watchedMsiStartDate,
+            category: watchedCategory,
+            description: watchedDescription,
+          }}
+        />
+      ) : null}
 
       <div className="mt-auto flex flex-col gap-2 pt-2 text-center">
         {saveError !== null ? (

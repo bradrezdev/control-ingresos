@@ -1,8 +1,8 @@
 /**
  * CardFormSheet — control-ingresos (Tarjetas · Mis finanzas)
  *
- * Alta y edición de tarjeta de crédito. Valida nombre único, límite,
- * día de corte, plazo de pago y acabado. Devuelve un `CardInput` al
+ * Alta y edición de tarjetas. Valida el tope personal y, para crédito,
+ * límite bancario, corte y plazo de pago. Devuelve un `CardInput` al
  * padre para que éste persista.
  */
 import { useState } from "react";
@@ -11,8 +11,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Sheet } from "@/components/ui/design";
 import { Button } from "@/components/ui/Button";
+import { formatExactAmount, parseExactAmount } from "@/lib/money/parseExactAmount";
+import { Select } from "@/components/ui/Select";
 import { Input } from "@/components/ui/Input";
-import { CurrencyInput } from "@/components/form/CurrencyInput";
 import { MiniCard } from "../MiniCard";
 import { CARD_SKINS, CARD_SKIN_LABELS } from "@/lib/cards/skin";
 import type { Card, CardInput } from "@/db/schemas";
@@ -22,6 +23,7 @@ export interface CardFormSheetProps {
   card?: Card;
   /** Nombres ya usados por otras tarjetas (para validar unicidad). */
   existingNames: string[];
+  currency?: string;
   onClose: () => void;
   onSubmit: (input: CardInput) => void | Promise<void>;
 }
@@ -46,22 +48,34 @@ const cardFormSchema = z.object({
     .string()
     .min(1, "Ingresa el titular")
     .max(80, "Máximo 80 caracteres"),
-  creditLimit: z
-    .number({ message: "Ingresa el límite de crédito" })
-    .int("El límite debe ser un número entero de centavos")
-    .min(MIN_LIMIT_CENTS, "El límite mínimo es $0.01")
-    .max(MAX_LIMIT_CENTS, "El límite máximo es $999,999,999.99"),
-  cutDay: z
-    .number({ message: "Ingresa el día de corte" })
-    .int("Debe ser entero")
-    .min(1, "El día de corte mínimo es 1")
-    .max(31, "El día de corte máximo es 31"),
-  daysToPayAfterCut: z
-    .number({ message: "Ingresa el plazo de pago" })
-    .int("Debe ser entero")
-    .min(1, "El plazo mínimo es 1 día")
-    .max(90, "El plazo máximo es 90 días"),
+  cardType: z.enum(["credit", "debit"]),
+  monthlySpendingLimit: z.string().refine(
+    (value) => !value.trim() || parseExactAmount(value) !== undefined,
+    "Ingresa un importe no negativo con hasta dos decimales",
+  ),
+  creditLimit: z.string(),
+  cutDay: z.number(),
+  daysToPayAfterCut: z.number(),
   skin: z.enum(CARD_SKINS),
+}).superRefine((values, ctx) => {
+  if (values.cardType !== "credit") return;
+  if (values.creditLimit.trim()) {
+    const limit = parseExactAmount(values.creditLimit);
+    if (limit === undefined)
+      ctx.addIssue({ code: "custom", path: ["creditLimit"], message: "Ingresa un importe válido con hasta dos decimales" });
+    else if (limit < MIN_LIMIT_CENTS)
+      ctx.addIssue({ code: "custom", path: ["creditLimit"], message: "El límite mínimo es $0.01" });
+    else if (limit > MAX_LIMIT_CENTS)
+      ctx.addIssue({ code: "custom", path: ["creditLimit"], message: "El límite máximo es $999,999,999.99" });
+  }
+  if (!Number.isInteger(values.cutDay))
+    ctx.addIssue({ code: "custom", path: ["cutDay"], message: "Ingresa un día de corte entero" });
+  if (values.cutDay < 1 || values.cutDay > 31)
+    ctx.addIssue({ code: "custom", path: ["cutDay"], message: values.cutDay < 1 ? "El día de corte mínimo es 1" : "El día de corte máximo es 31" });
+  if (!Number.isInteger(values.daysToPayAfterCut))
+    ctx.addIssue({ code: "custom", path: ["daysToPayAfterCut"], message: "Ingresa un plazo de pago entero" });
+  if (values.daysToPayAfterCut < 1 || values.daysToPayAfterCut > 90)
+    ctx.addIssue({ code: "custom", path: ["daysToPayAfterCut"], message: values.daysToPayAfterCut < 1 ? "El plazo mínimo es 1 día" : "El plazo máximo es 90 días" });
 });
 
 type CardFormValues = z.infer<typeof cardFormSchema>;
@@ -71,7 +85,9 @@ function cardToFormValues(card: Card | undefined): CardFormValues {
     return {
       bank: "",
       holderName: "",
-      creditLimit: 0,
+      cardType: "credit",
+      monthlySpendingLimit: "",
+      creditLimit: "",
       cutDay: 1,
       daysToPayAfterCut: 15,
       skin: "ink",
@@ -80,7 +96,9 @@ function cardToFormValues(card: Card | undefined): CardFormValues {
   return {
     bank: card.bank,
     holderName: card.holderName,
-    creditLimit: card.creditLimit ?? 0,
+    cardType: card.cardType,
+    monthlySpendingLimit: card.monthlySpendingLimit === undefined ? "" : formatExactAmount(card.monthlySpendingLimit),
+    creditLimit: card.creditLimit === undefined ? "" : formatExactAmount(card.creditLimit),
     cutDay: card.cutDay ?? 1,
     daysToPayAfterCut: card.daysToPayAfterCut ?? 15,
     skin: card.skin ?? "ink",
@@ -90,6 +108,7 @@ function cardToFormValues(card: Card | undefined): CardFormValues {
 export function CardFormSheet({
   card,
   existingNames,
+  currency = "MXN",
   onClose,
   onSubmit,
 }: CardFormSheetProps): React.JSX.Element {
@@ -101,16 +120,14 @@ export function CardFormSheet({
     handleSubmit,
     control,
     setError,
+    watch,
     formState: { errors },
   } = useForm<CardFormValues>({
     resolver: zodResolver(cardFormSchema),
     defaultValues: cardToFormValues(card),
   });
 
-  const limitController = useController({
-    name: "creditLimit",
-    control,
-  });
+  const isCredit = watch("cardType") === "credit";
 
   const skinController = useController({
     name: "skin",
@@ -135,12 +152,13 @@ export function CardFormSheet({
     setSubmitting(true);
     try {
       const input: CardInput = {
-        cardType: "credit",
+        cardType: values.cardType,
         bank: values.bank.trim(),
         holderName: values.holderName.trim(),
-        creditLimit: values.creditLimit,
-        cutDay: values.cutDay,
-        daysToPayAfterCut: values.daysToPayAfterCut,
+        monthlySpendingLimit: parseExactAmount(values.monthlySpendingLimit),
+        creditLimit: values.cardType === "credit" ? parseExactAmount(values.creditLimit) : undefined,
+        cutDay: values.cardType === "credit" ? values.cutDay : undefined,
+        daysToPayAfterCut: values.cardType === "credit" ? values.daysToPayAfterCut : undefined,
         skin: values.skin,
         priority: card?.priority ?? 0,
         archived: card?.archived ?? false,
@@ -205,78 +223,108 @@ export function CardFormSheet({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor="card-limit"
-            className="text-sm font-semibold text-ink"
-          >
-            Límite de crédito en MXN
-          </label>
-          <CurrencyInput
-            id="card-limit"
-            value={limitController.field.value}
-            onChangeCents={(cents) => limitController.field.onChange(cents)}
-            invalid={!!errors.creditLimit}
-            aria-invalid={!!errors.creditLimit}
-            currency="MXN"
+          <label htmlFor="card-type" className="text-sm font-semibold text-ink">Tipo de tarjeta</label>
+          <Select
+            id="card-type"
+            disabled={isEdit}
+            options={[{ value: "credit", label: "Crédito" }, { value: "debit", label: "Débito" }]}
+            {...register("cardType")}
           />
-          {errors.creditLimit ? (
-            <p role="alert" className="text-xs text-danger">
-              {errors.creditLimit.message}
-            </p>
-          ) : null}
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="card-cut"
-              className="text-sm font-semibold text-ink"
-            >
-              Día de corte
-            </label>
-            <Input
-              id="card-cut"
-              type="number"
-              min={1}
-              max={31}
-              inputMode="numeric"
-              invalid={!!errors.cutDay}
-              aria-invalid={!!errors.cutDay}
-              {...register("cutDay", { valueAsNumber: true })}
-            />
-            {errors.cutDay ? (
-              <p role="alert" className="text-xs text-danger">
-                {errors.cutDay.message}
-              </p>
-            ) : null}
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="card-days"
-              className="text-sm font-semibold text-ink"
-            >
-              Plazo de pago en días
-            </label>
-            <Input
-              id="card-days"
-              type="number"
-              min={1}
-              max={90}
-              inputMode="numeric"
-              invalid={!!errors.daysToPayAfterCut}
-              aria-invalid={!!errors.daysToPayAfterCut}
-              {...register("daysToPayAfterCut", { valueAsNumber: true })}
-            />
-            {errors.daysToPayAfterCut ? (
-              <p role="alert" className="text-xs text-danger">
-                {errors.daysToPayAfterCut.message}
-              </p>
-            ) : null}
-          </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="card-budget" className="text-sm font-semibold text-ink">Tope de gastos mensual</label>
+          <Input
+            id="card-budget"
+            inputMode="decimal"
+            leftAddon={<span className="text-xs uppercase">{currency}</span>}
+            invalid={!!errors.monthlySpendingLimit}
+            aria-describedby="card-budget-help"
+            {...register("monthlySpendingLimit")}
+          />
+          <p id="card-budget-help" className="text-xs text-muted">Es independiente de tu límite de crédito. Déjalo vacío si no quieres fijarlo.</p>
+          {errors.monthlySpendingLimit ? <p role="alert" className="text-xs text-danger">{errors.monthlySpendingLimit.message}</p> : null}
         </div>
 
-        <p className="text-xs text-muted">El plazo incluye el día de corte.</p>
+        {isCredit ? (
+          <>
+            <div className="flex flex-col gap-1.5">
+              <label
+                htmlFor="card-limit"
+                className="text-sm font-semibold text-ink"
+              >
+                Límite de crédito en {currency}
+              </label>
+              <Input
+                id="card-limit"
+                inputMode="decimal"
+                leftAddon={<span className="text-xs uppercase">{currency}</span>}
+                invalid={!!errors.creditLimit}
+                aria-invalid={!!errors.creditLimit}
+                placeholder="Opcional"
+                {...register("creditLimit")}
+              />
+              {errors.creditLimit ? (
+                <p role="alert" className="text-xs text-danger">
+                  {errors.creditLimit.message}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="card-cut"
+                  className="text-sm font-semibold text-ink"
+                >
+                  Día de corte
+                </label>
+                <Input
+                  id="card-cut"
+                  type="number"
+                  min={1}
+                  max={31}
+                  inputMode="numeric"
+                  invalid={!!errors.cutDay}
+                  aria-invalid={!!errors.cutDay}
+                  {...register("cutDay", { setValueAs: Number })}
+                />
+                {errors.cutDay ? (
+                  <p role="alert" className="text-xs text-danger">
+                    {errors.cutDay.message}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label
+                  htmlFor="card-days"
+                  className="text-sm font-semibold text-ink"
+                >
+                  Plazo de pago en días
+                </label>
+                <Input
+                  id="card-days"
+                  type="number"
+                  min={1}
+                  max={90}
+                  inputMode="numeric"
+                  invalid={!!errors.daysToPayAfterCut}
+                  aria-invalid={!!errors.daysToPayAfterCut}
+                  {...register("daysToPayAfterCut", { setValueAs: Number })}
+                />
+                {errors.daysToPayAfterCut ? (
+                  <p role="alert" className="text-xs text-danger">
+                    {errors.daysToPayAfterCut.message}
+                  </p>
+                ) : null}
+              </div>
+            </div>
+
+            <p className="text-xs text-muted">El plazo incluye el día de corte.</p>
+
+          </>
+        ) : null}
 
         <fieldset className="flex flex-col gap-2 border-0 p-0">
           <legend className="text-sm font-semibold text-ink">

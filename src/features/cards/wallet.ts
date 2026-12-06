@@ -15,22 +15,15 @@ import { useLiveFixedPayments } from "@/hooks/useLiveFixedPayments";
 import { useLiveSettings } from "@/hooks/useLiveSettings";
 import { useUiStore } from "@/stores/uiStore";
 import {
-  computeCardUsage,
   computeMsiPurchases,
   computeMsiTerms,
-  computeNextDeadline,
-  computePortfolio,
   computeUpcomingPayments,
-  computeWalletCycle,
   referenceDate,
-  type WalletCardUsage,
-  type WalletCycle,
-  type WalletDeadline,
   type WalletMsiPurchase,
   type WalletPayment,
-  type WalletPortfolio,
 } from "@/engine/wallet";
 import type { Card, FixedPayment, Transaction } from "@/db/schemas";
+import { computeMonthlyPlanning, type CardBudgetResult } from "@/engine/planning";
 
 /** Modelo de vista de la pantalla Tarjetas. */
 export interface WalletView {
@@ -40,10 +33,8 @@ export interface WalletView {
   referenceDate: Date;
   /** Tarjetas de la cartera, en orden de prioridad. */
   cards: Card[];
-  /** Uso de crédito por tarjeta (mismo orden que `cards`). */
-  usages: WalletCardUsage[];
-  /** Totales de la cartera. */
-  portfolio: WalletPortfolio;
+  /** Compromisos mensuales y tope personal por tarjeta. */
+  cardBudgets: Record<string, CardBudgetResult>;
   /** Próximos pagos con importe positivo, del más próximo al más lejano. */
   payments: WalletPayment[];
   /** Compra a meses activas de toda la cartera, de mayor a menor saldo. */
@@ -54,12 +45,6 @@ export interface WalletView {
   archived: Card[];
   /** Tarjeta seleccionada. */
   selectedCardId: string | null;
-  /** Uso de la tarjeta seleccionada. */
-  selectedUsage: WalletCardUsage | null;
-  /** Corte y próximo pago de la tarjeta seleccionada. */
-  selectedDeadline: WalletDeadline | null;
-  /** Ciclo en curso de la tarjeta seleccionada (corte, inicio y vencimiento). */
-  selectedCycle: WalletCycle | null;
 }
 
 /** Estado de la pantalla: datos, seleccionado y errores. */
@@ -69,7 +54,7 @@ export interface UseWalletViewResult {
   error: Error | null;
   retry: () => void;
   /** Cambia la tarjeta seleccionada (persistido en `uiStore`). */
-  selectCard: (cardId: string) => void;
+  selectCard: (cardId: string | null) => void;
 }
 export interface BuildWalletViewInput {
   cards: Card[];
@@ -94,41 +79,25 @@ export function buildWalletView({
   referenceDate: ref,
   selectedCardId,
 }: BuildWalletViewInput): WalletView {
-  const usages = cards.map((card) => computeCardUsage(card, transactions, ref));
-  const portfolio = computePortfolio(usages);
-  const payments = computeUpcomingPayments(cards, transactions, fixedPayments, ref);
-  const purchases = computeMsiPurchases(cards, transactions, ref);
+  const { cardBudgets } = computeMonthlyPlanning({ cards, transactions, fixedPayments, currency }, ref);
+  const walletTransactions = transactions.filter((tx) => tx.currency === currency);
+  const payments = computeUpcomingPayments(cards, walletTransactions, fixedPayments, ref);
+  const purchases = computeMsiPurchases(cards, walletTransactions, ref);
 
   const active = selectedCardId
     ? cards.find((card) => card.id === selectedCardId)
     : undefined;
   const selected = active ?? cards[0] ?? null;
-  const selectedUsage = selected
-    ? usages.find((usage) => usage.card.id === selected.id) ?? null
-    : null;
-  const selectedDeadline =
-    selected && selected.cardType === "credit"
-      ? computeNextDeadline(selected, ref)
-      : null;
-  const selectedCycle =
-    selected && selected.cardType === "credit"
-      ? computeWalletCycle(selected, ref)
-      : null;
-
   return {
     currency,
     referenceDate: ref,
     cards,
-    usages,
-    portfolio,
+    cardBudgets,
     payments,
     purchases,
     terms: computeMsiTerms(purchases),
     archived: [],
     selectedCardId: selected?.id ?? null,
-    selectedUsage,
-    selectedDeadline,
-    selectedCycle,
   };
 }
 

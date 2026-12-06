@@ -40,6 +40,8 @@ export const CardSchema = z
     cutDay: z.number().int().min(1).max(31).optional(),
     daysToPayAfterCut: z.number().int().min(1).max(90).optional(),
     creditLimit: z.number().positive().optional(),
+    // Independent personal budget. Undefined means no budget; zero is valid.
+    monthlySpendingLimit: z.int().nonnegative().optional(),
     priority: z.number().int().default(0),
     /**
      * Acabado del plástico. Ausente = se deduce del nombre (ver

@@ -194,6 +194,21 @@ export function computeNextDeadline(card: Card, ref: Date): WalletDeadline {
   return { cut, due, daysLeft: daysBetween(ref, due) };
 }
 
+/** Assigns a scheduled MSI installment to one deadline within its month.
+ * If there is no deadline in that month, retain the recorded schedule day. */
+export function installmentDueDate(card: Card | undefined, date: Date): Date {
+  if (card?.cardType !== 'credit') return date;
+  const start = utcDate(date.getUTCFullYear(), date.getUTCMonth() + 1, 1);
+  const next = computeNextDeadline(card, date).due;
+  if (monthOf(next) === monthOf(start)) return next;
+  const first = computeNextDeadline(card, start).due;
+  if (monthOf(first) !== monthOf(start)) return date;
+  // Two cycles can fall in a month. Use the last one if the scheduled
+  // installment day follows both, without moving MSI to a different month.
+  const second = computeNextDeadline(card, addDays(first, 1)).due;
+  return monthOf(second) === monthOf(start) ? second : first;
+}
+
 // ---------------------------------------------------------------------------
 // MSI
 // ---------------------------------------------------------------------------
@@ -488,8 +503,6 @@ export function computeExpectedPayment(
   ref: Date,
 ): WalletPayment {
   const deadline = computeNextDeadline(card, ref);
-  const dueMonth = monthOf(deadline.due);
-  const days = card.daysToPayAfterCut as number;
   const cutDay = card.cutDay as number;
 
   const cutYear = deadline.cut.getUTCFullYear();
@@ -509,7 +522,7 @@ export function computeExpectedPayment(
     if (tx.type !== 'expense_msi' || tx.cardId !== card.id) continue;
     const schedule = computeMsiInstallments(tx);
     for (const installment of schedule) {
-      if (monthOf(installment.date) !== dueMonth) continue;
+      if (+installmentDueDate(card, installment.date) !== +deadline.due) continue;
       installments.push({
         id: `${tx.id}:${installment.n}`,
         description: tx.description,
@@ -571,8 +584,6 @@ export function computeExpectedPayment(
     installments.reduce((sum, charge) => sum + charge.cents, 0) +
     purchases.reduce((sum, charge) => sum + charge.cents, 0) +
     fixed.reduce((sum, charge) => sum + charge.cents, 0);
-
-  void days;
 
   return {
     card,

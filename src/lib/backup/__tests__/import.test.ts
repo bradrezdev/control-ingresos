@@ -249,3 +249,23 @@ describe("round-trip — export → import → export equality", () => {
     expect(reExported.data).toEqual(exported.data);
   });
 });
+
+describe("financial planning fields in v3 backups", () => {
+  beforeEach(resetDb);
+
+  it("round-trips a debit card's zero budget and the income schedule", async () => {
+    const id = crypto.randomUUID();
+    await db.cards.add({
+      id, bank: "Débito", holderName: "Prueba", cardType: "debit", priority: 0,
+      monthlySpendingLimit: 0, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
+    });
+    const incomeSchedule = { frequency: "semimonthly", amountCents: 250_000, firstPayDay: 15, secondPayDay: "end_of_month" } as const;
+    await db.settings.add({ id: "singleton", monthlyLimit: 100, currency: "MXN", incomeSchedule, updatedAt: NOW.toISOString() });
+    const exported = await exportToJSON(NOW);
+    await resetDb();
+    await importBackup(await parseBackupFile(makeFile(exported)), "replace");
+    expect((await db.cards.get(id))?.monthlySpendingLimit).toBe(0);
+    expect((await db.settings.get("singleton"))?.incomeSchedule).toEqual(incomeSchedule);
+    expect(await exportToJSON(NOW)).toEqual(exported);
+  });
+});

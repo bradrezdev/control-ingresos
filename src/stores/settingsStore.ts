@@ -13,12 +13,13 @@
  */
 import { create } from "zustand";
 import { settingsRepo } from "@/db/repositories";
-import type { Settings } from "@/db/schemas/settings";
+import type { Settings, SettingsInput } from "@/db/schemas/settings";
 
 export interface SettingsState {
   settings: Settings | null;
   loading: boolean;
 
+  save: (patch: Partial<SettingsInput>) => Promise<void>;
   refresh: () => Promise<void>;
   setMonthlyLimit: (limit: number) => Promise<void>;
   setCurrency: (currency: string) => Promise<void>;
@@ -27,6 +28,11 @@ export interface SettingsState {
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: null,
   loading: true,
+
+  save: async (patch) => {
+    const settings = await settingsRepo.update(patch);
+    set({ settings, loading: false });
+  },
 
   refresh: async () => {
     const settings = await settingsRepo.getOrCreate();

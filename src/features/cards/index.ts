@@ -6,10 +6,6 @@ export { CardsSkeleton } from "./CardsSkeleton";
 
 export { CardPlastic } from "./CardPlastic";
 export type { CardPlasticProps } from "./CardPlastic";
-export { CardSelector } from "./CardSelector";
-export type { CardSelectorProps } from "./CardSelector";
-export { CreditSummary } from "./CreditSummary";
-export type { CreditSummaryProps } from "./CreditSummary";
 export { DueAlert, dueStateLabel } from "./DueAlert";
 export type { DueAlertProps } from "./DueAlert";
 export { MiniCard } from "./MiniCard";

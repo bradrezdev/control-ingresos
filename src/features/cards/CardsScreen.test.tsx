@@ -42,32 +42,14 @@ const STORI: Card = {
 
 const REF = new Date("2026-11-20T00:00:00.000Z");
 
-function usage(card: Card, limit: number, used: number) {
-  return {
-    card,
-    limitCents: limit,
-    usedCents: used,
-    availableCents: limit - used,
-    percent: Math.round((used / limit) * 100),
-    plans: [],
-    singlePurchases: [],
-  };
-}
-
 function buildView(overrides: Partial<WalletView> = {}): WalletView {
-  const usages = [usage(PLATA, 2_550_000, 320_782), usage(STORI, 1_200_000, 0)];
-
   return {
     currency: "MXN",
     referenceDate: REF,
     cards: [PLATA, STORI],
-    usages,
-    portfolio: {
-      limitCents: 3_750_000,
-      usedCents: 320_782,
-      availableCents: 3_429_218,
-      percent: 9,
-      cardCount: 2,
+    cardBudgets: {
+      [PLATA.id]: { limitCents: 500_000, spentCents: 45_826, availableCents: 454_174, exceededCents: 0, percent: 9.1652 },
+      [STORI.id]: { limitCents: null, spentCents: 0, availableCents: null, exceededCents: 0, percent: null },
     },
     payments: [
       {
@@ -96,17 +78,6 @@ function buildView(overrides: Partial<WalletView> = {}): WalletView {
     terms: [24],
     archived: [],
     selectedCardId: PLATA.id,
-    selectedUsage: usages[0] ?? null,
-    selectedDeadline: {
-      cut: new Date("2026-10-22T00:00:00.000Z"),
-      due: new Date("2026-11-22T00:00:00.000Z"),
-      daysLeft: 2,
-    },
-    selectedCycle: {
-      start: new Date("2026-09-23T00:00:00.000Z"),
-      cut: new Date("2026-10-22T00:00:00.000Z"),
-      due: new Date("2026-11-22T00:00:00.000Z"),
-    },
     ...overrides,
   };
 }
@@ -114,7 +85,7 @@ function buildView(overrides: Partial<WalletView> = {}): WalletView {
 type ScreenHandlers = Partial<{
   onCreate: () => void;
   onSelectCard: (cardId: string) => void;
-  onOpenInfo: () => void;
+  onOpenEdit: (cardId: string) => void;
   onOpenPayment: (payment: WalletPayment) => void;
   onOpenCard: (cardId: string) => void;
   onOpenMenu: (cardId: string) => void;
@@ -128,7 +99,7 @@ function renderScreen(view: WalletView, handlers: ScreenHandlers = {}) {
     view,
     onCreate: vi.fn(),
     onSelectCard: vi.fn(),
-    onOpenInfo: vi.fn(),
+    onOpenEdit: vi.fn(),
     onOpenPayment: vi.fn(),
     onOpenCard: vi.fn(),
     onOpenMenu: vi.fn(),
@@ -172,23 +143,37 @@ describe("CardsScreen", () => {
     expect(props.onOpenCard).toHaveBeenCalledWith(PLATA.id);
   });
 
-  it("marca la tarjeta elegida en el selector", async () => {
+  it("muestra Mi cartera antes de las alertas y elimina el crédito global", () => {
+    renderScreen(buildView());
+    const wallet = screen.getByRole("heading", { name: "Mi cartera" });
+    const alert = screen.getByRole("button", { name: /PLATA · En 2 días/ });
+    expect(wallet.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("Crédito disponible estimado")).not.toBeInTheDocument();
+  });
+
+  it("permite ir a la siguiente tarjeta por teclado sin cambiar los próximos pagos", async () => {
     const user = userEvent.setup();
     const { props } = renderScreen(buildView());
 
-    const selector = screen.getByRole("group", { name: "Seleccionar tarjeta" });
-    expect(within(selector).getByRole("button", { name: "PLATA" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(within(selector).getByRole("button", { name: "Stori" })).toHaveAttribute(
-      "aria-pressed",
-      "false",
-    );
-
-    await user.click(within(selector).getByRole("button", { name: "Stori" }));
+    screen.getByRole("region", { name: "Tarjetas de mi cartera" }).focus();
+    await user.keyboard("{ArrowRight}");
 
     expect(props.onSelectCard).toHaveBeenCalledWith(STORI.id);
+    expect(screen.getByRole("button", { name: /PLATA · En 2 días/ })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Opciones de Stori" }));
+    expect(props.onOpenMenu).toHaveBeenCalledWith(STORI.id);
+  });
+
+  it("no muestra corte o pago ficticios en débito y permite configurar el presupuesto", async () => {
+    const user = userEvent.setup();
+    const debit: Card = { ...STORI, cardType: "debit", cutDay: undefined, daysToPayAfterCut: undefined, creditLimit: undefined };
+    const { props } = renderScreen(buildView({ cards: [debit], selectedCardId: debit.id }));
+    const portfolio = screen.getByRole("region", { name: "Tarjetas de mi cartera" });
+
+    expect(within(portfolio).queryByText("Próximo corte")).not.toBeInTheDocument();
+    expect(within(portfolio).queryByText("Próximo pago")).not.toBeInTheDocument();
+    await user.click(within(portfolio).getByRole("button", { name: "Configurar presupuesto" }));
+    expect(props.onOpenEdit).toHaveBeenCalledWith(debit.id);
   });
 
   it("ofrecee reordenar sólo con dos o más tarjetas", () => {
@@ -197,7 +182,7 @@ describe("CardsScreen", () => {
     unmount();
 
     renderScreen(
-      buildView({ cards: [PLATA], usages: [usage(PLATA, 2_550_000, 320_782)] }),
+      buildView({ cards: [PLATA] }),
     );
     expect(screen.queryByRole("button", { name: "Reordenar" })).toBeNull();
   });
@@ -206,20 +191,10 @@ describe("CardsScreen", () => {
     renderScreen(
       buildView({
         cards: [],
-        usages: [],
+        cardBudgets: {},
         payments: [],
         purchases: [],
         selectedCardId: null,
-        selectedUsage: null,
-        selectedDeadline: null,
-        selectedCycle: null,
-        portfolio: {
-          limitCents: 0,
-          usedCents: 0,
-          availableCents: 0,
-          percent: 0,
-          cardCount: 0,
-        },
       }),
     );
 
