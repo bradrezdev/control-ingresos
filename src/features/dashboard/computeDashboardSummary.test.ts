@@ -145,6 +145,18 @@ describe("computeDashboardSummary", () => {
     expect(summary.balance?.balanceCents).toBe(210_000);
   });
 
+  it.each([
+    ["current", new Date(2026, 11, 6)],
+    ["next", new Date(2026, 10, 30)],
+  ] as const)("pairs the December payment with its November cut (%s)", (month, date) => {
+    const plata = { ...cards[0]!, cutDay: 22, paymentDay: 20, daysToPayAfterCut: undefined };
+    const summary = computeDashboardSummary({ ...data, cards: [plata] }, month, { today: date });
+    expect(summary.activeCards[0]).toMatchObject({
+      cutDate: new Date("2026-11-22T00:00:00.000Z"),
+      paymentDate: new Date("2026-12-20T00:00:00.000Z"),
+    });
+  });
+
   it("selects the nearest upcoming card payment within 5 days as urgent", () => {
     const summary = computeDashboardSummary(data, "current", { today });
     expect(summary.urgentPayment).toMatchObject({bank:"PLATA", daysUntil:2, amountCents:100_000});

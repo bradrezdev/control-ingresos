@@ -7,7 +7,7 @@ import {
   SectionHeading,
 } from "@/components/ui/design";
 import { formatMonth } from "@/lib/date/format";
-import { computeNextDeadline, cutDateOf, monthOf } from "@/engine/wallet";
+import { computeNextDeadline, monthOf } from "@/engine/wallet";
 import { cn } from "@/lib/cn";
 import { CardPlastic } from "./CardPlastic";
 import { CardCarousel } from "./CardCarousel";
@@ -128,6 +128,7 @@ export function CardsScreen({
                 items={view.cards.map((card) => {
                   const budget = view.cardBudgets[card.id];
                   const credit = card.cardType === "credit";
+                  const deadline = credit ? computeNextDeadline(card, view.referenceDate) : null;
                   return {
                     id: card.id,
                     content: (
@@ -156,12 +157,7 @@ export function CardsScreen({
                           ) : null}
                         </div>
                         <div className="mt-3 flex items-end justify-end gap-3 border-t border-border-subtle pt-2">
-                          {credit ? (
-                            <CardDates
-                              cut={cutDateOf(card, view.referenceDate)}
-                              due={computeNextDeadline(card, view.referenceDate).due}
-                            />
-                          ) : null}
+                          {deadline ? <CardDates cut={deadline.cut} due={deadline.due} /> : null}
                           <button
                             type="button"
                             onClick={() => onOpenMenu(card.id)}

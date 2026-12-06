@@ -24,7 +24,7 @@ const TILES: Array<{
     label: "Gastado",
     foot: "gastos",
     value: (stats, currency) => (
-      <Amount cents={stats.spent} currency={currency} sign="negative" />
+      <Amount cents={stats.spent} currency={currency} sign="positive" />
     ),
   },
   {

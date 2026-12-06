@@ -2,7 +2,7 @@ import { format, getDaysInMonth, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Card, Transaction } from "@/db/schemas";
 import { computeCategoryAverages, computeMonthlyPlanning, computeProjectedBalance } from "@/engine/planning";
-import { cutDateOf, computeNextDeadline, daysBetween, parseIsoDay, referenceDate } from "@/engine/wallet";
+import { computeNextDeadline, daysBetween, parseIsoDay, referenceDate } from "@/engine/wallet";
 import { summarizeMsiByTenure } from "@/engine/msiSummary";
 import { addMonths } from "@/lib/date/cycle";
 import { toIsoDateString } from "@/lib/date/format";
@@ -148,11 +148,14 @@ export function computeDashboardSummary(
   const planning = computeMonthlyPlanning(dataForPlanning, engineRef);
   const displayRef = selectedMonth === "current" ? engineRef : parseIsoDay(`${engineRef.toISOString().slice(0,7)}-01`);
   const activeCards = cards.filter(card => !card.archived).sort((a,b) => a.priority - b.priority)
-    .map(card => ({
-      card, budget:planning.cardBudgets[card.id]!,
-      cutDate: card.cardType === "credit" ? cutDateOf(card, displayRef) : null,
-      paymentDate: card.cardType === "credit" ? computeNextDeadline(card, displayRef).due : null,
-    }));
+    .map(card => {
+      const deadline = card.cardType === "credit" ? computeNextDeadline(card, displayRef) : null;
+      return {
+        card, budget:planning.cardBudgets[card.id]!,
+        cutDate: deadline?.cut ?? null,
+        paymentDate: deadline?.due ?? null,
+      };
+    });
   const msi = buildMsiGroups(transactions, engineRef);
   const recent = buildRecentTransactions(transactions, cards, refDate);
   const nextRefDate = addMonths(today, 1);

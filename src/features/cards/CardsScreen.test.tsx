@@ -164,13 +164,23 @@ describe("CardsScreen", () => {
     expect(props.onOpenMenu).toHaveBeenCalledWith(STORI.id);
   });
 
+  it("muestra el corte que corresponde al pago en la cartera", () => {
+    const plata = { ...PLATA, paymentDay: 20, daysToPayAfterCut: undefined };
+    renderScreen(buildView({ cards: [plata], payments: [], referenceDate: new Date("2026-12-06") }));
+    const portfolio = screen.getByRole("region", { name: "Tarjetas de mi cartera" });
+    const cut = within(portfolio).getByText("Corte del pago");
+    const payment = within(portfolio).getByText("Próximo pago");
+    expect(cut.nextElementSibling).toHaveTextContent(/^22 nov$/i);
+    expect(payment.nextElementSibling).toHaveTextContent(/^20 dic$/i);
+  });
+
   it("no muestra corte o pago ficticios en débito y permite configurar el presupuesto", async () => {
     const user = userEvent.setup();
     const debit: Card = { ...STORI, cardType: "debit", cutDay: undefined, daysToPayAfterCut: undefined, creditLimit: undefined };
     const { props } = renderScreen(buildView({ cards: [debit], selectedCardId: debit.id }));
     const portfolio = screen.getByRole("region", { name: "Tarjetas de mi cartera" });
 
-    expect(within(portfolio).queryByText("Próximo corte")).not.toBeInTheDocument();
+    expect(within(portfolio).queryByText("Corte del pago")).not.toBeInTheDocument();
     expect(within(portfolio).queryByText("Próximo pago")).not.toBeInTheDocument();
     await user.click(within(portfolio).getByRole("button", { name: "Configurar presupuesto" }));
     expect(props.onOpenEdit).toHaveBeenCalledWith(debit.id);

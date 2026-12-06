@@ -64,7 +64,7 @@ describe("PeriodSummary", () => {
   it("lays the three tiles in a single row that fits 360px", () => {
     const { container } = render(
       <PeriodSummary
-        stats={{ spent: 130_907, received: 0, msiCount: 4 }}
+        stats={{ spent: 531_522, received: 0, msiCount: 4 }}
         currency="MXN"
         onSelect={vi.fn()}
       />,
@@ -85,12 +85,12 @@ describe("PeriodSummary", () => {
   it("never breaks a cifra and steps down to the 14px floor when narrow", () => {
     render(
       <PeriodSummary
-        stats={{ spent: 130_907, received: 0, msiCount: 4 }}
+        stats={{ spent: 531_522, received: 0, msiCount: 4 }}
         currency="MXN"
         onSelect={vi.fn()}
       />,
     );
-    const value = screen.getByText("\u2212$1,309.07");
+    const value = screen.getByText("$5,315.22");
     // `white-space` inherits: the tile's value cell keeps the cifra whole.
     expect(value.parentElement).toHaveClass("whitespace-nowrap");
     // Cifra 17/700 where it fits; REDESIGN floor for montos is 14px.
