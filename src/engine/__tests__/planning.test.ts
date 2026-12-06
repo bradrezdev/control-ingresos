@@ -65,6 +65,29 @@ describe('planificación financiera', () => {
     expect(plan.obligations.reduce((sum, event) => sum + event.amountCents,0)).toBe(195);
   });
 
+  it('incluye pagos fijos de todos los métodos sin sumar gastos directos no recurrentes', () => {
+    const ref = parseIsoDay('2026-01-01');
+    const data = {
+      cards: [card('a'), card('debit', {cardType:'debit'})],
+      fixedPayments: [
+        fixed({id:'cash', description:'Renta', paymentDay:15, amount:100, paymentMethod:'cash', cardId:undefined}),
+        fixed({id:'transfer', description:'Internet', paymentDay:16, amount:200, paymentMethod:'transfer', cardId:undefined}),
+        fixed({id:'debit', description:'Luz', paymentDay:31, amount:300, paymentMethod:'debit', cardId:'debit', period:'quarterly'}),
+        fixed({id:'credit', description:'Seguro', paymentDay:28, amount:400, period:'bimonthly'}),
+      ],
+      transactions: [
+        expense('paid','2026-01-15',100,{description:'Renta'}),
+        expense('one-off','2026-01-10',999),
+      ],
+    };
+    // Seguro del 28 de diciembre vence el 15 de enero; Renta ya registrada cuenta una vez.
+    const january = computeMonthlyPlanning(data, ref);
+    expect(january.payments).toEqual({firstCents:500,secondCents:500,totalCents:1000});
+    expect(january.obligations.reduce((sum,event) => sum + event.amountCents,0)).toBe(1999);
+    const february = computeMonthlyPlanning(data, parseIsoDay('2026-02-01'));
+    expect(february.payments).toEqual({firstCents:100,secondCents:200,totalCents:300});
+  });
+
   it('reparte cuatro o cinco semanas, ajusta a fin de mes y no duplica días', () => {
     const weekly = {frequency:'weekly',amountCents:25,anchorDate:'2026-01-02'} as const;
     expect(generateIncomeEvents(weekly, parseIsoDay('2026-01-01'))).toHaveLength(5);

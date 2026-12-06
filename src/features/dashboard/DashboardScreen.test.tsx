@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { BrowserRouter } from "react-router";
@@ -235,6 +235,24 @@ describe("DashboardScreen", () => {
     expect(screen.getByRole("link", {name:"Configurar ingresos"})).toHaveAttribute("href","/settings#ingresos-y-moneda");
     expect(screen.getByRole("heading", {name:"Gasto promedio por categoría"})).toBeInTheDocument();
     expect(screen.queryByRole("heading", {name:"Pagos fijos"})).not.toBeInTheDocument();
+  });
+
+  it("suma pagos fijos en ambas quincenas junto con las tarjetas", () => {
+    const summary = computeDashboardSummary({
+      cards: baseCards,
+      transactions: baseTransactions,
+      fixedPayments: [baseFixed[0]!, { ...baseFixed[1]!, paymentDay: 16 }],
+      settings: baseSettings,
+    }, "current", { today });
+    mockUseDashboardSummary.mockReturnValue({summary,isLoading:false,error:null,retry:vi.fn()});
+    renderScreen();
+
+    const section = screen.getByRole("heading", {name:"Pagos por quincena"}).closest("section")!;
+    const payments = within(section);
+    expect(payments.getByText("Noviembre · Tarjetas de crédito y pagos fijos")).toBeInTheDocument();
+    expect(payments.getByText("Primera quincena").nextElementSibling).toHaveTextContent("$7,900.00");
+    expect(payments.getByText("Segunda quincena").nextElementSibling).toHaveTextContent("$4,000.00");
+    expect(payments.getByText("Total estimado del mes").nextElementSibling).toHaveTextContent("$11,900.00");
   });
 
   it("renders the MSI debt section with the total and term rows", () => {
