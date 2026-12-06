@@ -12,7 +12,7 @@
  * page).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { Filter, Search, X } from "lucide-react";
 import { format } from "date-fns";
 import { es } from "date-fns/locale";
@@ -74,6 +74,7 @@ interface AppliedChip {
 
 export function Transactions(): React.JSX.Element {
   const navigate = useNavigate();
+  const movementSaved = useLocation().state?.movementSaved === true;
   const transactions = useLiveTransactions();
   const cards = useLiveCards();
   const settings = useLiveSettings();
@@ -295,6 +296,12 @@ export function Transactions(): React.JSX.Element {
           </div>
         }
       />
+
+      {movementSaved ? (
+        <p role="status" className="rounded-md bg-surface px-4 py-3 text-sm font-semibold text-positive">
+          Movimiento guardado.
+        </p>
+      ) : null}
 
       {searchOpen ? (
         <SearchField

@@ -73,4 +73,5 @@ export type DirectExpense = z.infer<typeof DirectExpenseSchema>;
 export type MsiExpense = z.infer<typeof MsiExpenseSchema>;
 
 /** Input sin `id` para formularios y repositorios. */
-export type TransactionInput = Omit<Transaction, 'id'>;
+type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never;
+export type TransactionInput = WithoutId<Transaction>;

@@ -57,7 +57,12 @@ export function NewTransaction(): React.JSX.Element {
     values: TransactionFormValues_Output,
   ): Promise<void> {
     await createTransaction(values);
-    goBack();
+    if (location.state?.returnToTour === true && location.key !== "default") {
+      goBack();
+      return;
+    }
+    const params = new URLSearchParams({ from: values.date, to: values.date });
+    navigate(`/transactions?${params}`, { replace: true, state: { movementSaved: true } });
   }
 
   return (

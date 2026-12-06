@@ -10,7 +10,7 @@
  * `onClose` identity changes, which steals focus from inputs on each
  * keystroke (defect already seen in T4).
  */
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Drawer } from "@/components/ui/Drawer";
 import { useLiveSettings } from "@/hooks/useLiveSettings";
 import { FixedPaymentsScreen } from "@/features/fixedPayments/FixedPaymentsScreen";
@@ -22,6 +22,8 @@ import type { FixedPayment } from "@/db/schemas/fixedPayment";
 type DrawerMode = "closed" | "create" | "edit";
 
 export function FixedPayments(): React.JSX.Element {
+  const saving = useRef(false);
+  const [notice, setNotice] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<DrawerMode>("closed");
   const [editing, setEditing] = useState<FixedPayment | null>(null);
   const [detail, setDetail] = useState<FixedPayment | null>(null);
@@ -31,11 +33,13 @@ export function FixedPayments(): React.JSX.Element {
   const currency = settings?.currency ?? "MXN";
 
   const openCreate = useCallback(() => {
+    setNotice(null);
     setEditing(null);
     setDrawer("create");
   }, []);
 
   const openDetail = useCallback((fp: FixedPayment) => {
+    setNotice(null);
     setDetail(fp);
   }, []);
 
@@ -52,15 +56,23 @@ export function FixedPayments(): React.JSX.Element {
 
   // Stable closers — see the module doc.
   const closeDrawer = useCallback(() => {
+    if (saving.current) return;
     setDrawer("closed");
     setEditing(null);
   }, []);
+  const handleSavingChange = useCallback((pending: boolean) => {
+    saving.current = pending;
+  }, []);
+  const handleSaved = useCallback(() => {
+    setNotice(drawer === "edit" ? "Cambios guardados." : "Pago fijo guardado.");
+    closeDrawer();
+  }, [closeDrawer, drawer]);
   const closeDetail = useCallback(() => setDetail(null), []);
   const closeDeleting = useCallback(() => setDeleting(null), []);
 
   return (
     <>
-      <FixedPaymentsScreen onCreate={openCreate} onSelect={openDetail} />
+      <FixedPaymentsScreen onCreate={openCreate} onSelect={openDetail} notice={notice} />
 
       <Drawer
         open={drawer !== "closed"}
@@ -69,12 +81,13 @@ export function FixedPayments(): React.JSX.Element {
         description={
           drawer === "edit"
             ? "Modifica los datos del pago recurrente."
-            : "Registra un gasto que se repite cada cierto período."
+            : "Programa un gasto que se repite. No crea un movimiento de hoy."
         }
       >
         <FixedPaymentForm
           fixedPayment={editing ?? undefined}
-          onSaved={closeDrawer}
+          onSaved={handleSaved}
+          onSavingChange={handleSavingChange}
           onCancel={closeDrawer}
         />
       </Drawer>

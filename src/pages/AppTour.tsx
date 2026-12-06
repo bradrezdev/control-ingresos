@@ -91,7 +91,9 @@ export function AppTour(): React.JSX.Element {
               <p className="text-sm leading-relaxed text-body">{stepInfo.summary}</p>
               {"hint" in stepInfo ? <p className="text-sm leading-relaxed text-muted">{stepInfo.hint}</p> : null}
             </div>
-            <Link className={PRIMARY} to={stepInfo.to} onClick={() => update({ ...progress, status: "in_progress" })}>
+            <Link className={PRIMARY} to={stepInfo.to}
+              state={stepInfo.to === "/transactions/new" ? { returnToTour: true } : undefined}
+              onClick={() => update({ ...progress, status: "in_progress" })}>
               {stepInfo.action}<ArrowRight className="size-4 shrink-0" aria-hidden />
             </Link>
           </PaperCard>

@@ -77,21 +77,60 @@ describe("useTransactionSubmit", () => {
     expect(list[0]!.amount).toBe(20_000);
   });
 
-  it("createTransaction bails without persisting when MSI values are incomplete", async () => {
+  it("rejects incomplete installment writes instead of reporting success", async () => {
     const { result } = renderHook(() => useTransactionSubmit("MXN"));
+    await expect(result.current.createTransaction({
+      ...baseValues,
+      type: "expense_msi",
+      paymentMethod: "credit",
+    })).rejects.toThrow(/tarjeta, el plazo/);
+    expect(await transactionsRepo.list()).toHaveLength(0);
+  });
+
+  it("relinks an expense to debit, then clears the card when switching to transfer", async () => {
+    const creditId = crypto.randomUUID();
+    const debitId = crypto.randomUUID();
+    const created = await transactionsRepo.create({
+      type: "expense", paymentMethod: "credit", cardId: creditId, amount: 1000,
+      currency: "USD", date: "2026-11-05", description: "Compra",
+    });
+    const { result } = renderHook(() => useTransactionSubmit("MXN"));
+    await act(async () => {
+      await result.current.updateTransaction(created.id, { ...baseValues, cardId: debitId, paymentMethod: "debit" });
+    });
+    expect(await db.transactions.get(created.id)).toMatchObject({ paymentMethod: "debit", cardId: debitId, currency: "USD" });
+    expect(await transactionsRepo.listForCard(creditId)).toHaveLength(0);
 
     await act(async () => {
-      await result.current.createTransaction({
-        ...baseValues,
-        type: "expense_msi",
-        paymentMethod: "credit",
-        // cardId / msiMonths / msiStartDate missing → schema-level bail.
-        cardId: undefined,
-        msiMonths: undefined,
-        msiStartDate: undefined,
+      await result.current.updateTransaction(created.id, { ...baseValues, cardId: debitId, paymentMethod: "transfer" });
+    });
+    expect(await db.transactions.get(created.id)).toMatchObject({ paymentMethod: "transfer", currency: "USD" });
+    expect(await db.transactions.get(created.id)).not.toHaveProperty("cardId");
+    expect(await transactionsRepo.listForCard(debitId)).toHaveLength(0);
+  });
+
+  it("keeps an existing installment rounding rule when edited, then removes MSI fields when converted", async () => {
+    const cardId = crypto.randomUUID();
+    const original = await transactionsRepo.create({
+      type: "expense_msi", amount: 1801, currency: "MXN", description: "Compra",
+      date: "2026-11-05", paymentMethod: "credit", cardId,
+      msiMonths: 3, msiStartDate: "2026-12-05", msiPlanRule: "spread",
+    });
+    const { result } = renderHook(() => useTransactionSubmit("MXN"));
+    await act(async () => {
+      await result.current.updateTransaction(original.id, {
+        ...baseValues, type: "expense_msi", cardId, paymentMethod: "credit",
+        msiMonths: 6, msiStartDate: "2026-12-15",
       });
     });
-
-    expect(await transactionsRepo.list()).toHaveLength(0);
+    expect(await db.transactions.get(original.id)).toMatchObject({ msiMonths: 6, msiPlanRule: "spread" });
+    await act(async () => {
+      await result.current.updateTransaction(original.id, { ...baseValues, type: "income", paymentMethod: "cash" });
+    });
+    const row = await db.transactions.get(original.id);
+    expect(row).toMatchObject({ type: "income", paymentMethod: "cash" });
+    for (const key of ["msiMonths", "msiStartDate", "msiPlanRule", "cardId"]) {
+      expect(row).not.toHaveProperty(key);
+    }
   });
 });

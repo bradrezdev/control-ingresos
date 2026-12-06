@@ -29,7 +29,7 @@ import { Link } from "react-router";
 import { parseISO } from "date-fns";
 import { Chip, PaperCard, SegmentedControl } from "@/components/ui/design";
 import { AmountInput } from "@/components/form/AmountInput";
-import { NON_CONSUMPTION_CATEGORIES } from "@/engine/planning";
+import { isInternal, NON_CONSUMPTION_CATEGORIES } from "@/engine/planning";
 import { getMsiMonthlyAmount, MSI_TERMS } from "@/engine/msi";
 import { formatDayAndMonth, toIsoDateString } from "@/lib/date/format";
 import { formatCurrency } from "@/lib/money/format";
@@ -46,105 +46,59 @@ const TERM_RANGE_MESSAGE = `Elige un plazo de ${MIN_TERM} a ${MAX_TERM} meses`;
 /** Quick-pick terms shown in the 4-column grid (REDESIGN §Fase 2.9 + L8). */
 const QUICK_TERMS: readonly number[] = [4, 10, 12, 15, 18, 24];
 
-const baseFields = z.object({
+const dateField = z.iso.date();
+const msiTerm = z.int().min(MIN_TERM).max(MAX_TERM);
+
+const transactionFormFields = z.object({
   type: z.enum(["income", "expense", "expense_msi"]),
-  amount: z
-    .number({ error: "Ingresa un monto válido" })
-    .positive("Falta el monto"),
-  description: z
-    .string()
-    .min(1, "Falta la descripción")
-    .max(120, "Máximo 120 caracteres"),
-  date: z.string().min(10, "Elige una fecha válida"),
-  category: z.string().max(60).optional(),
+  amount: z.int({ error: "Ingresa un monto válido" }).positive("Falta el monto"),
+  description: z.string().trim().min(1, "Falta la descripción").max(120, "Máximo 120 caracteres"),
+  date: z.iso.date({ error: "Elige una fecha válida" }),
+  category: z.string().trim().max(60, "La categoría admite hasta 60 caracteres").optional(),
   paymentMethod: z.enum(["cash", "debit", "credit", "transfer"]),
   cardId: z.string().optional(),
-  msiMonths: z
-    .number()
-    .int()
-    .min(MIN_TERM, TERM_RANGE_MESSAGE)
-    .max(MAX_TERM, TERM_RANGE_MESSAGE)
-    .optional(),
+  msiMonths: z.number().optional(),
   msiStartDate: z.string().optional(),
 });
 
-const transactionFormSchema = baseFields
-  .refine(
-    (data) => data.paymentMethod !== "credit" || (data.cardId && data.cardId.length > 0),
-    {
-      path: ["cardId"],
-      message: "Elige una tarjeta",
-    },
-  )
-  .refine(
-    (data) => data.type !== "expense_msi" || data.paymentMethod === "credit",
-    {
-      path: ["paymentMethod"],
-      message: "MSI requiere tarjeta de crédito",
-    },
-  )
-  .refine(
-    (data) => data.type !== "expense_msi" || (data.msiMonths !== undefined),
-    {
-      path: ["msiMonths"],
-      message: "Elige un plazo",
-    },
-  )
-  .refine(
-    (data) => data.type !== "expense_msi" || (data.msiStartDate && data.msiStartDate.length >= 10),
-    {
-      path: ["msiStartDate"],
-      message: "Revisa la fecha de la primera cuota",
-    },
-  );
+function transactionFormSchema(cards: readonly Card[], currentCardId?: string) {
+  return transactionFormFields.superRefine((values, ctx) => {
+    if (values.type === "expense_msi") {
+      if (values.msiMonths === undefined) {
+        ctx.addIssue({ code: "custom", path: ["msiMonths"], message: "Elige un plazo" });
+      } else if (!msiTerm.safeParse(values.msiMonths).success) {
+        ctx.addIssue({ code: "custom", path: ["msiMonths"], message: TERM_RANGE_MESSAGE });
+      }
+      if (values.paymentMethod !== "credit") {
+        ctx.addIssue({ code: "custom", path: ["paymentMethod"], message: "MSI requiere tarjeta de crédito" });
+      }
+    }
+    if (values.type === "income" && values.paymentMethod !== "cash" && values.paymentMethod !== "transfer") {
+      ctx.addIssue({ code: "custom", path: ["paymentMethod"], message: "Elige efectivo o transferencia para el ingreso" });
+    }
+    if (values.paymentMethod === "credit" && !values.cardId) {
+      ctx.addIssue({ code: "custom", path: ["cardId"], message: "Elige una tarjeta" });
+    } else if (
+      (values.paymentMethod === "credit" || values.paymentMethod === "debit") &&
+      values.cardId &&
+      values.cardId !== currentCardId &&
+      !cards.some((card) => card.id === values.cardId && card.cardType === values.paymentMethod)
+    ) {
+      ctx.addIssue({ code: "custom", path: ["cardId"], message: "Elige una tarjeta disponible" });
+    }
+    if (values.type === "expense_msi" && !dateField.safeParse(values.msiStartDate).success) {
+      ctx.addIssue({ code: "custom", path: ["msiStartDate"], message: "Revisa la fecha de la primera cuota" });
+    }
+  });
+}
 
-type TransactionFormValues = z.infer<typeof transactionFormSchema>;
+type TransactionFormValues = z.infer<typeof transactionFormFields>;
 
 const TYPE_OPTIONS = [
   { value: "expense", label: "Gasto" },
   { value: "income", label: "Ingreso" },
   { value: "expense_msi", label: "A meses" },
 ] as const;
-
-/**
- * First blocking issue for the save area, mirroring the prototype's
- * `issue()` (reference-ui.js): synchronous, derived from the watched
- * values, in the same priority the prototype uses. The zod schema above
- * remains the submit gate; this only drives the hint + disabled button
- * so the initial state is correct on the very first render (no async
- * validation flash).
- */
-function getEntryIssue(values: TransactionFormValues): string | null {
-  if (typeof values.amount !== "number" || !Number.isFinite(values.amount)) {
-    return "Ingresa un monto válido";
-  }
-  if (values.amount <= 0) return "Falta el monto";
-  if (!values.description.trim()) return "Falta la descripción";
-  if (values.type === "expense_msi") {
-    if (values.msiMonths === undefined) return "Elige un plazo";
-    if (
-      !Number.isInteger(values.msiMonths) ||
-      values.msiMonths < MIN_TERM ||
-      values.msiMonths > MAX_TERM
-    ) {
-      return TERM_RANGE_MESSAGE;
-    }
-  }
-  if (values.paymentMethod === "credit" && !(values.cardId && values.cardId.length > 0)) {
-    return "Elige una tarjeta";
-  }
-  if (values.type === "expense_msi" && values.paymentMethod !== "credit") {
-    return "MSI requiere tarjeta de crédito";
-  }
-  if (!values.date || values.date.length < 10) return "Elige una fecha válida";
-  if (
-    values.type === "expense_msi" &&
-    (!values.msiStartDate || values.msiStartDate.length < 10)
-  ) {
-    return "Revisa la fecha de la primera cuota";
-  }
-  return null;
-}
 
 interface AccountOption {
   key: string;
@@ -221,6 +175,9 @@ export function TransactionForm({
   simulation,
 }: TransactionFormProps): React.JSX.Element {
   const isEdit = !!transaction;
+  const currentCardId = transaction && "cardId" in transaction ? transaction.cardId : undefined;
+  const availableCards = cards.filter((card) => !card.archived || card.id === currentCardId);
+  const schema = transactionFormSchema(availableCards, currentCardId);
 
   const uid = useId();
   const amountInputId = `tx-amount-${uid}`;
@@ -244,13 +201,11 @@ export function TransactionForm({
     reset,
     formState: { isSubmitting, isDirty },
   } = useForm<TransactionFormValues>({
-    resolver: zodResolver(transactionFormSchema),
+    resolver: zodResolver(schema),
     defaultValues: defaultsFor(transaction),
   });
 
-  // Remount/reset with the (possibly new) transaction. Validation for the
-  // hint is synchronous (`getEntryIssue` over watched values), so the
-  // disabled button + hint are correct from the first render.
+  // Reset when the edit sheet receives a different transaction.
   useEffect(() => {
     reset(defaultsFor(transaction));
     setOtherTerm(
@@ -276,26 +231,7 @@ export function TransactionForm({
     ? [...new Set([...NON_CONSUMPTION_CATEGORIES, ...suggestedCategories])]
     : suggestedCategories.filter(category => !NON_CONSUMPTION_CATEGORIES.some(label => label === category));
   const isMsi = watchedType === "expense_msi";
-  const accountOptions = accountOptionsFor(watchedType, cards);
-
-  // El schema Zod ya restringe los métodos válidos por tipo (IncomeSchema:
-  // cash/transfer; MsiExpenseSchema: credit) — los chips reflejan esa
-  // restricción. Si el tipo cambia y el método guardado deja de ser válido,
-  // se restablece a la primera opción válida (mismo efecto que el Select
-  // original).
-  useEffect(() => {
-    if (accountOptions.length === 0) return;
-    const valid = new Set(accountOptions.map((option) => option.method));
-    if (!valid.has(watchedMethod)) {
-      const fallback = accountOptions[0] ?? null;
-      setValue("paymentMethod", fallback?.method ?? "cash", {
-        shouldDirty: true,
-      });
-      if (!fallback?.card) {
-        setValue("cardId", "", { shouldDirty: true });
-      }
-    }
-  }, [watchedType, watchedMethod, accountOptions, setValue]);
+  const accountOptions = accountOptionsFor(watchedType, availableCards);
 
   // El campo `amount` del form contiene centavos enteros (mismo contrato que
   // la storage layer — ADR-03). AmountInput emite cents directamente.
@@ -314,7 +250,7 @@ export function TransactionForm({
       ? getMsiMonthlyAmount(amountCents, watchedMsiMonths)
       : null;
 
-  const issue = getEntryIssue({
+  const previewValidation = schema.safeParse({
     type: watchedType,
     amount: watchedAmount,
     description: watchedDescription ?? "",
@@ -325,21 +261,32 @@ export function TransactionForm({
     msiMonths: watchedMsiMonths,
     msiStartDate: watchedMsiStartDate,
   });
+  const issue = previewValidation.success ? null : previewValidation.error.issues[0]?.message ?? "Revisa los datos del movimiento";
   const formInvalid = issue !== null;
 
   function selectType(next: string): void {
-    setValue("type", next as TransactionFormValues["type"], {
-      shouldDirty: true,
-    });
+    const type = next as TransactionFormValues["type"];
+    setValue("type", type, { shouldDirty: true });
+    if (type === "expense_msi" && watchedMethod !== "credit") {
+      setValue("paymentMethod", "credit", { shouldDirty: true });
+      setValue("cardId", "", { shouldDirty: true });
+    } else if (
+      (type === "income" && watchedMethod !== "cash" && watchedMethod !== "transfer") ||
+      (type === "expense" && watchedMethod === "credit" && !watchedCardId)
+    ) {
+      selectAccountOption({ key: "cash", label: "Efectivo", method: "cash" });
+    }
+    if (type !== "expense" && isInternal(watchedCategory)) {
+      setValue("category", "", { shouldDirty: true });
+    }
   }
 
   function selectAccountOption(option: AccountOption): void {
-    setValue("paymentMethod", option.method, {
-      shouldDirty: true,
-    });
-    setValue("cardId", option.card ? option.card.id : "", {
-      shouldDirty: true,
-    });
+    setValue("paymentMethod", option.method, { shouldDirty: true });
+    setValue("cardId", option.card?.id ?? "", { shouldDirty: true });
+    if (option.method !== "transfer" && isInternal(watchedCategory)) {
+      setValue("category", "", { shouldDirty: true });
+    }
   }
 
   function selectQuickTerm(term: number): void {
@@ -377,28 +324,25 @@ export function TransactionForm({
         date: values.date,
         category: values.category?.trim() || undefined,
         paymentMethod: values.paymentMethod,
-        cardId: values.cardId && values.cardId.length > 0 ? values.cardId : undefined,
-        msiMonths: values.msiMonths,
-        msiStartDate:
-          values.msiStartDate && values.msiStartDate.length >= 10
-            ? values.msiStartDate
-            : undefined,
+        cardId: values.cardId || undefined,
+        msiMonths: values.type === "expense_msi" ? values.msiMonths : undefined,
+        msiStartDate: values.type === "expense_msi" ? values.msiStartDate : undefined,
       });
     } catch {
-      setSaveError("No se pudo guardar el movimiento. Revisa tu conexión e intenta de nuevo.");
+      setSaveError("No se pudo guardar el movimiento en este dispositivo. Tus datos siguen en el formulario.");
     }
   }
 
-  function retrySubmit(): void {
-    void handleSubmit(handleFormSubmit)();
-  }
+  const submit = handleSubmit(handleFormSubmit, (errors) => {
+    setSaveError(Object.values(errors).find((error) => error?.message)?.message ?? "Revisa los datos del movimiento.");
+  });
 
   const dayCaption = dateCaption(watchedDate);
   const firstCaption = dateCaption(watchedMsiStartDate);
 
   return (
     <form
-      onSubmit={handleSubmit(handleFormSubmit)}
+      onSubmit={submit}
       noValidate
       className="flex min-h-full w-full flex-col gap-3.5"
     >
@@ -624,7 +568,8 @@ export function TransactionForm({
             <p className="text-aux font-semibold">{saveError}</p>
             <button
               type="button"
-              onClick={retrySubmit}
+              onClick={() => void submit()}
+              disabled={formInvalid || isSubmitting}
               className="h-11 rounded-pill bg-button px-5 text-sm font-bold text-hero-text transition-colors duration-fast ease-out-soft hover:bg-primary-hover"
             >
               Reintentar
