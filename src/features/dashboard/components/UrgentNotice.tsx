@@ -22,13 +22,13 @@ export function UrgentNotice({ payment, currency }: UrgentNoticeProps): React.JS
   return (
     <NavLink
       to="/cards"
-      className="flex items-center gap-3 rounded-pill bg-warning-bg px-4 py-3 text-warning min-h-[52px]"
+      className="flex min-h-14 items-center gap-3 rounded-lg border border-warning/15 bg-warning-bg px-3.5 py-2.5 text-warning transition-colors hover:border-warning/40 focus-visible:outline-2 focus-visible:outline-offset-2"
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-warning text-white">
-        <Clock className="size-5" aria-hidden strokeWidth={2} />
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning/12">
+        <Clock className="size-[18px]" aria-hidden strokeWidth={2} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="text-sm font-bold">{when}</span>
+        <span className="break-words text-sm font-bold">{when}</span>
         <span className="text-xs opacity-90">
           {formatDayAndMonth(utcDateToLocal(paymentDate))}, <Amount cents={amountCents} currency={currency} />
         </span>

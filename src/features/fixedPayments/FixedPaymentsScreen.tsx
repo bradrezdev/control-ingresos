@@ -131,8 +131,8 @@ function MonthTotalCard({ summary }: { summary: FixedPaymentsSummary }): React.J
       <p className="text-aux text-hero-dim">
         Pagos fijos de {summary.monthLabel.toLowerCase()}
       </p>
-      <div className="mt-1 flex items-baseline gap-1">
-        <span className="text-figure font-extrabold tracking-tight text-hero-text">
+      <div className="mt-1 flex flex-wrap items-baseline gap-x-1">
+        <span className="min-w-0 text-figure font-extrabold tracking-tight text-hero-text [overflow-wrap:anywhere]">
           {parts.whole}
         </span>
         {parts.fraction ? (

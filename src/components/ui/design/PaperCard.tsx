@@ -19,7 +19,7 @@ export function PaperCard({
 }: PaperCardProps): React.JSX.Element {
   return (
     <Component
-      className={cn("bg-surface rounded-lg", className)}
+      className={cn("finance-panel min-w-0 rounded-lg bg-surface", className)}
       {...props}
     >
       {children}

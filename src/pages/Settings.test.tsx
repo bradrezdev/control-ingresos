@@ -7,7 +7,7 @@
  * after saving. All copy uses es-MX tuteo.
  */
 import { describe, expect, it, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { Settings } from "@/pages/Settings";
@@ -38,20 +38,16 @@ describe("Settings (redesign T8)", () => {
     expect(screen.getByRole("heading", { name: "Ajustes" })).toBeInTheDocument();
   });
 
-  it("renders the three sections in cards with tuteo copy", async () => {
+  it("groups the currency and schedule, removes the old budget UI and links the tour", async () => {
     renderAt();
-    expect(await screen.findByText("Apariencia")).toBeInTheDocument();
-    expect(
-      screen.getByText("Elige el tema visual de la aplicación."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("Presupuesto y moneda")).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Define tu límite mensual y la moneda de los montos.",
-      ),
-    ).toBeInTheDocument();
+    const section = await screen.findByRole("region", { name: "Ingresos y moneda" });
+    expect(within(section).getByLabelText("Moneda")).toBeInTheDocument();
+    expect(within(section).getByLabelText("Frecuencia de cobro")).toBeInTheDocument();
+    expect(screen.queryByText("Presupuesto y moneda")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Límite mensual")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", {name:"Recorrido de la app"})).toHaveAttribute("href", "/recorrido");
+    expect(screen.getByText("Apariencia")).toBeInTheDocument();
     expect(screen.getByText("Respaldo de datos")).toBeInTheDocument();
-    expect(screen.queryByText(/Elegí|Definí|Exportá|importá/i)).not.toBeInTheDocument();
   });
 
   it("keeps Guardar cambios disabled until there are changes and confirms after saving", async () => {
@@ -60,19 +56,15 @@ describe("Settings (redesign T8)", () => {
 
     const save = await screen.findByRole("button", { name: "Guardar cambios" });
     expect(save).toBeDisabled();
-    expect(save).toHaveClass("bg-segment", "text-text-secondary");
-
-    const limit = screen.getByLabelText("Límite mensual");
-    await user.clear(limit);
-    await user.type(limit, "3000");
+    await user.selectOptions(screen.getByLabelText("Moneda"), "USD");
 
     await waitFor(() => expect(save).toBeEnabled());
-    expect(save).toHaveClass("bg-button");
 
     await user.click(save);
 
     expect(await screen.findByText("Cambios guardados")).toBeInTheDocument();
     await waitFor(() => expect(save).toBeDisabled());
+    expect(await settingsRepo.get()).toMatchObject({ monthlyLimit: 250_000, currency: "USD" });
   });
 
   it("saves and removes a weekly income schedule without changing the monthly limit", async () => {

@@ -409,7 +409,7 @@ export function TransactionForm({
         aria-label="Tipo de movimiento"
       />
 
-      <section className="flex flex-col">
+      <PaperCard className="flex flex-col bg-accent-card p-5">
         <label htmlFor={amountInputId} className={legendClass}>
           Monto
         </label>
@@ -428,7 +428,7 @@ export function TransactionForm({
               : "Cuota mensual: se calcula con el monto y el plazo"}
           </p>
         ) : null}
-      </section>
+      </PaperCard>
 
       <PaperCard className="flex flex-col gap-[18px] p-5">
         <div className="flex flex-col">

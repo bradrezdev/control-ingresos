@@ -9,3 +9,5 @@
 | O5: navegar por tarjetas | Carrusel: selección, teclado, archivo; pantalla: alcance global de pagos y MSI |
 | O6–O7: conservar datos y uso offline | Respaldo anterior/nuevo y build PWA; sin servicio externo |
 | O8: evaluar una compra antes de guardarla | Motor: impacto real del cargo o cuota; Nueva transacción: vista previa sin persistencia |
+| O9: mantener un día de pago estable | Motor y formulario: febrero, cambio de año, tarjeta antigua y nuevo día configurado |
+| O10: entender cómo empezar | Recorrido voluntario con enlaces reales a ingresos, tarjeta y movimiento; reapertura desde Ajustes |

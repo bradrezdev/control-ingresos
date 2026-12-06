@@ -13,12 +13,8 @@ export type { CardSkin };
  * - `cardType: 'debit' | 'credit'`. Debit cards have no cut/pay cycle and
  *   no credit limit; those fields become optional at the schema level and
  *   are enforced via `.superRefine` below.
- * - `cutDay`, `daysToPayAfterCut`, `creditLimit` are `.optional()` in the
- *   base shape. The superRefine blocks debit cards from being saved with
- *   credit-only fields and blocks credit cards from being saved without
- *   cycle fields.
- * - `cutDay` and `daysToPayAfterCut` are still required for credit cards
- *   (path-specific errors via superRefine).
+ * Credit cards need a cut day plus either a fixed calendar payment day
+ * or a legacy offset. An explicit payment day takes precedence.
  */
 /**
  * Acabado visual del plástico de la tarjeta.
@@ -38,6 +34,7 @@ export const CardSchema = z
     holderName: z.string().min(1).max(80),
     cardType: z.enum(['debit', 'credit']).default('credit'),
     cutDay: z.number().int().min(1).max(31).optional(),
+    paymentDay: z.int().min(1).max(31).optional(),
     daysToPayAfterCut: z.number().int().min(1).max(90).optional(),
     creditLimit: z.number().positive().optional(),
     // Independent personal budget. Undefined means no budget; zero is valid.
@@ -66,11 +63,11 @@ export const CardSchema = z
           message: 'Día de corte requerido para tarjetas de crédito',
         });
       }
-      if (data.daysToPayAfterCut === undefined) {
+      if (data.paymentDay === undefined && data.daysToPayAfterCut === undefined) {
         ctx.addIssue({
-          path: ['daysToPayAfterCut'],
+          path: ['paymentDay'],
           code: 'custom',
-          message: 'Días para pagar requerido para tarjetas de crédito',
+          message: 'Día de pago requerido para tarjetas de crédito',
         });
       }
     } else {
@@ -81,6 +78,13 @@ export const CardSchema = z
           path: ['cutDay'],
           code: 'custom',
           message: 'Las tarjetas de débito no tienen día de corte',
+        });
+      }
+      if (data.paymentDay !== undefined) {
+        ctx.addIssue({
+          path: ['paymentDay'],
+          code: 'custom',
+          message: 'Las tarjetas de débito no tienen día de pago',
         });
       }
       if (data.daysToPayAfterCut !== undefined) {

@@ -20,6 +20,9 @@ import {
   computeNextDeadline,
   computePortfolio,
   computeUpcomingPayments,
+  computeWalletCycle,
+  parseIsoDay,
+  purchaseDueDate,
   isoOf,
   referenceDate,
 } from '../wallet';
@@ -342,4 +345,25 @@ it('no presenta la misma cuota MSI en dos vencimientos del mismo mes', () => {
   };
   expect(computeExpectedPayment(card,[purchase],[],new Date('2028-03-01')).totalCents).toBe(0);
   expect(computeExpectedPayment(card,[purchase],[],new Date('2028-03-02')).totalCents).toBe(100);
+});
+
+describe('Día de pago fijo', () => {
+  it('respeta el día 31 en febrero bisiesto y no bisiesto', () => {
+    const card: Card = { ...PLATA, cutDay: 20, paymentDay: 31, daysToPayAfterCut: undefined };
+    expect(isoOf(computeWalletCycle(card, parseIsoDay('2028-02-10')).due)).toBe('2028-02-29');
+    expect(isoOf(computeWalletCycle(card, parseIsoDay('2029-02-10')).due)).toBe('2029-02-28');
+    expect(isoOf(computeNextDeadline(card, parseIsoDay('2029-03-01')).due)).toBe('2029-03-31');
+  });
+
+  it('usa el mes siguiente cuando pago y corte coinciden o el pago es anterior', () => {
+    const card: Card = { ...PLATA, cutDay: 22, paymentDay: 15 };
+    expect(isoOf(purchaseDueDate(card, parseIsoDay('2026-12-21')))).toBe('2027-01-15');
+    expect(isoOf(computeNextDeadline(card, parseIsoDay('2027-01-10')).cut)).toBe('2026-12-22');
+    expect(isoOf(purchaseDueDate({ ...card, paymentDay: 22 }, parseIsoDay('2026-12-21')))).toBe('2027-01-22');
+  });
+
+  it('decide el mes con el día nominal de corte, no con el día recortado', () => {
+    const card: Card = { ...PLATA, cutDay: 31, paymentDay: 30, daysToPayAfterCut: undefined };
+    expect(isoOf(purchaseDueDate(card, parseIsoDay('2029-02-10')))).toBe('2029-03-30');
+  });
 });

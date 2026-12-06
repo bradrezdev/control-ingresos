@@ -22,6 +22,24 @@ function addMonths(year: number, month: number, n: number): { year: number; mont
   return { year: Math.floor(total / 12), month: (total % 12) + 1 };
 }
 
+/** Resolves the payment date for a specific cut, retaining the original rule on legacy cards. */
+export function paymentDateForCut(card: Card, cut: Date): Date {
+  if (card.cardType !== 'credit' || card.cutDay === undefined) {
+    throw new Error('La tarjeta no tiene ciclo de crédito');
+  }
+  if (card.paymentDay !== undefined) {
+    const offset = card.paymentDay <= card.cutDay ? 1 : 0;
+    const target = addMonths(cut.getUTCFullYear(), cut.getUTCMonth() + 1, offset);
+    return utcDate(target.year, target.month, clampDay(card.paymentDay, target.year, target.month));
+  }
+  if (card.daysToPayAfterCut === undefined) {
+    throw new Error('Configura el día de pago de la tarjeta');
+  }
+  const due = new Date(cut);
+  due.setUTCDate(due.getUTCDate() + card.daysToPayAfterCut);
+  return due;
+}
+
 /**
  * Última fecha de corte de la tarjeta ocurrida en o antes de `today`.
  * Itera hasta 3 meses hacia atrás para cubrir tarjetas con cutDay tardío
@@ -54,13 +72,8 @@ function lastCutDateOnOrBefore(card: Card, today: Date): Date {
  * cuyo corte ya ocurrió (o está ocurriendo hoy) y cuyo pago es la
  * obligación inmediata del usuario.
  *
- * El día del corte NO se cuenta: el día siguiente es el día 1 del
- * periodo de pago. La operación es:
- *
- *   paymentDate = lastCutDate + daysToPayAfterCut días
- *
- * Ejemplo: cutDay=13 y daysToPayAfterCut=20.
- * 14 jul es el día 1 y el día 20 cae el 2 ago.
+ * Las tarjetas nuevas usan un día fijo; las anteriores conservan su
+ * desplazamiento relativo al corte hasta configurar un día específico.
  *
  * Es la fecha que el dashboard muestra como "fecha límite de pago" en la
  * tarjeta de presupuesto, porque refleja la obligación vigente — no la
@@ -76,16 +89,5 @@ export function computeActivePaymentDate(card: Card, today: Date): Date {
       "computeActivePaymentDate no aplica a tarjetas de débito (no tienen ciclo de corte/pago)",
     );
   }
-  // A partir de acá asumimos credit. Zod valida estos campos como requeridos
-  // para credit en el superRefine, así que los `!` son seguros.
-  const daysToPayAfterCut = card.daysToPayAfterCut as number;
-  const lastCut = lastCutDateOnOrBefore(card, today);
-
-  // paymentDate = lastCut + daysToPayAfterCut días, sin addMonths y sin
-  // lógica de día-del-mes. JS Date.setUTCDate hace el overflow correctamente
-  // (ej.: 25 jul + 15 días → 9 ago).
-  const paymentDate = new Date(lastCut);
-  paymentDate.setUTCDate(paymentDate.getUTCDate() + daysToPayAfterCut);
-
-  return paymentDate;
+  return paymentDateForCut(card, lastCutDateOnOrBefore(card, today));
 }

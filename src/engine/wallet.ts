@@ -12,10 +12,8 @@
  *     `referenceDate()` convierte el "hoy" del reloj a la medianoche UTC
  *     de su día calendario local, para que el día sea el del usuario y
  *     no el del UTC.
- *   - **Ciclo**: `due = cut + daysToPayAfterCut`. El día siguiente al
- *     corte es el día 1 del plazo de pago; el día del corte pertenece al
- *     ciclo anterior. Es la misma convención que usa
- *     `src/engine/cycle.ts` (y por tanto Inicio).
+ *   - **Ciclo**: día fijo de pago, con plazo relativo para tarjetas
+ *     anteriores. Comparte la regla de `src/engine/cycle.ts`.
  *   - **Redondeo MSI**: la regla viaja con la transacción
  *     (`msiPlanRule`). `last` = el residuo va a la última cuota (regla
  *     histórica de la app), `first` = a la primera (respaldos
@@ -25,6 +23,7 @@
  *
  * Sin React, sin Dexie, sin DOM.
  */
+import { paymentDateForCut } from './cycle';
 import type { Card, FixedPayment, Transaction } from '@/db/schemas';
 import { isFixedPaymentDueThisMonth } from './fixedPayments';
 
@@ -149,7 +148,6 @@ export function cutDateOf(card: Card, date: Date): Date {
 export function computeWalletCycle(card: Card, ref: Date): WalletCycle {
   requireCredit(card);
   const cut = cutDateOf(card, ref);
-  const days = card.daysToPayAfterCut as number;
   const cutDay = card.cutDay as number;
   const previous = shiftMonth(cut.getUTCFullYear(), cut.getUTCMonth() + 1, -1);
   const previousCut = utcDate(
@@ -160,27 +158,25 @@ export function computeWalletCycle(card: Card, ref: Date): WalletCycle {
   return {
     start: addDays(previousCut, 1),
     cut,
-    due: addDays(cut, days),
+    due: paymentDateForCut(card, cut),
   };
 }
 
 /**
- * Próximo vencimiento: el primero que aún no pasa. El periodo se
- * localiza por el mes al que pertenece el pago (`ref − plazo`) y, si ese
- * vencimiento ya pasó, se avanza un mes.
+ * Próximo vencimiento: el primero que aún no pasa.
  */
 export function computeNextDeadline(card: Card, ref: Date): WalletDeadline {
   requireCredit(card);
-  const days = card.daysToPayAfterCut as number;
   const cutDay = card.cutDay as number;
-
-  const anchor = addDays(ref, -days);
+  const anchor = card.paymentDay === undefined
+    ? addDays(ref, -(card.daysToPayAfterCut as number))
+    : utcDate(ref.getUTCFullYear(), ref.getUTCMonth() + (card.paymentDay <= cutDay ? 0 : 1), 1);
   let year = anchor.getUTCFullYear();
   let month = anchor.getUTCMonth() + 1;
 
   for (let attempt = 0; attempt < 24; attempt += 1) {
     const cut = utcDate(year, month, clampDay(cutDay, year, month));
-    const due = addDays(cut, days);
+    const due = paymentDateForCut(card, cut);
     if (due.getTime() >= ref.getTime()) {
       return { cut, due, daysLeft: daysBetween(ref, due) };
     }
@@ -190,7 +186,7 @@ export function computeNextDeadline(card: Card, ref: Date): WalletDeadline {
   }
 
   const cut = utcDate(year, month, clampDay(cutDay, year, month));
-  const due = addDays(cut, days);
+  const due = paymentDateForCut(card, cut);
   return { cut, due, daysLeft: daysBetween(ref, due) };
 }
 
@@ -353,8 +349,7 @@ export interface WalletCardUsage {
  */
 export function purchaseDueDate(card: Card, purchase: Date): Date {
   requireCredit(card);
-  const days = card.daysToPayAfterCut as number;
-  return addDays(cutDateOf(card, purchase), days);
+  return paymentDateForCut(card, cutDateOf(card, purchase));
 }
 
 /**

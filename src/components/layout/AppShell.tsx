@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import { NavLink, Link } from "react-router";
+import { NavLink, Link, useLocation } from "react-router";
 import { Home, Receipt, Plus, CreditCard, Repeat } from "lucide-react";
+import { TourInvitation } from "@/features/tour/TourInvitation";
 import { cn } from "@/lib/cn";
 
 interface AppShellProps {
@@ -25,9 +26,14 @@ const NAV_ITEMS = [
  *   bottom clearance for the floating nav.
  */
 export function AppShell({ children }: AppShellProps): React.JSX.Element {
+  const { pathname, search } = useLocation();
+  const showResumeLink = pathname === "/transactions" || (pathname === "/cards" && !search);
   return (
     <div className="min-h-[100dvh] bg-canvas text-body">
-      <main className="app-main">{children}</main>
+      <main className="app-main">
+        {showResumeLink ? <TourInvitation key={pathname} resumeOnly /> : null}
+        {children}
+      </main>
       <BottomNav />
     </div>
   );

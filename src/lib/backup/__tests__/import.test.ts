@@ -269,3 +269,25 @@ describe("financial planning fields in v3 backups", () => {
     expect(await exportToJSON(NOW)).toEqual(exported);
   });
 });
+
+describe("card payment rules in v3 backups", () => {
+  beforeEach(resetDb);
+
+  it("preserves both calendar-day cards and unconverted legacy cards", async () => {
+    const legacyId = crypto.randomUUID();
+    const fixedId = crypto.randomUUID();
+    await seedCard(legacyId);
+    await db.cards.add({
+      id: fixedId, cutDay: 22, paymentDay: 31, bank: "Stori", holderName: "Test",
+      cardType: "credit", priority: 1, createdAt: NOW.toISOString(), updatedAt: NOW.toISOString(),
+    });
+    const exported = await exportToJSON(NOW);
+    await resetDb();
+    await importBackup(await parseBackupFile(makeFile(exported)), "replace");
+    expect(await db.cards.get(legacyId)).toMatchObject({ daysToPayAfterCut: 20 });
+    expect((await db.cards.get(legacyId))?.paymentDay).toBeUndefined();
+    expect(await db.cards.get(fixedId)).toMatchObject({ paymentDay: 31 });
+    expect((await db.cards.get(fixedId))?.daysToPayAfterCut).toBeUndefined();
+    expect(await exportToJSON(NOW)).toEqual(exported);
+  });
+});

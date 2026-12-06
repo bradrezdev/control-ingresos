@@ -66,7 +66,7 @@ export function PeriodSummary({
             aria-pressed={selected}
             onClick={() => onSelect(tile.key)}
             className={cn(
-              "flex-1 min-w-0 flex flex-col gap-0.5 items-start p-2.5 rounded-md",
+              "finance-panel flex-1 min-w-0 flex flex-col gap-1 items-start rounded-lg px-2.5 py-3 text-left",
               "transition-colors duration-fast ease-out-soft",
               "focus-visible:outline-offset-2",
               selected
@@ -78,7 +78,7 @@ export function PeriodSummary({
             {/* Cifra 17/700 where it fits; below a 340px container the
                 value steps down to the REDESIGN 14px floor for montos so
                 the cifra never breaks or bleeds out of its tile. */}
-            <span className="whitespace-nowrap tabular-nums text-title font-bold text-primary @max-[340px]:text-[14px]">
+            <span className="whitespace-nowrap tabular-nums text-title font-bold text-ink @max-[340px]:text-[14px]">
               {tile.value(stats, currency)}
             </span>
             <span className="text-chip font-semibold text-muted">
