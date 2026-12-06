@@ -29,6 +29,7 @@ interface Obligation {
   credit: boolean;
   category?: string | undefined;
   estimated: boolean;
+  fixed?: true;
 }
 
 const dayMs = 86_400_000;
@@ -59,24 +60,31 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
   const selected = monthOf(month);
   const cards = new Map(data.cards.map(card => [card.id, card]));
   const rows: Obligation[] = [];
-  const recorded = new Map<string, number>();
+  const recorded = new Map<string, Array<Obligation | undefined>>();
   for (const tx of data.transactions) {
     if (tx.type === 'income' || isInternal(tx.category) || (data.currency && tx.currency !== data.currency)) continue;
     const card = tx.cardId ? cards.get(tx.cardId) : undefined;
     const credit = tx.paymentMethod === 'credit';
     const append = (due: Date, amountCents: number) => {
       if (monthOf(due) !== selected || amountCents === 0) return;
-      rows.push({date:isoOf(due), amountCents, cardId:tx.cardId, credit, category:tx.category, estimated:false});
+      const row = {date:isoOf(due), amountCents, cardId:tx.cardId, credit, category:tx.category, estimated:false};
+      rows.push(row);
+      return row;
     };
-    const key = fixedKey(tx, tx.date);
-    recorded.set(key, (recorded.get(key) ?? 0) + 1);
+    let direct: Obligation | undefined;
     if (tx.type === 'expense_msi') {
       for (const installment of computeMsiInstallments(tx)) {
         if (monthOf(installment.date) === selected) append(installmentDueDate(card, installment.date), installment.cents);
       }
     } else {
       const date = parseIsoDay(tx.date);
-      append(credit && card?.cardType === 'credit' ? purchaseDueDate(card,date) : date, tx.amount);
+      direct = append(credit && card?.cardType === 'credit' ? purchaseDueDate(card,date) : date, tx.amount);
+    }
+    if (forecasts) {
+      const key = fixedKey(tx, tx.date);
+      const matches = recorded.get(key);
+      if (matches) matches.push(direct);
+      else recorded.set(key, [direct]);
     }
   }
   if (!forecasts) return rows;
@@ -98,12 +106,14 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
       const due = credit && card?.cardType === 'credit' ? purchaseDueDate(card,date) : date;
       if (monthOf(due) !== selected) continue;
       const key = fixedKey(payment, iso);
-      const matches = recorded.get(key) ?? 0;
-      if (matches > 0) {
-        recorded.set(key, matches - 1);
+      const matches = recorded.get(key);
+      if (matches?.length) {
+        // Keep the real movement in the fortnight instead of adding its forecast.
+        const existing = matches.shift();
+        if (existing) existing.fixed = true;
         continue;
       }
-      rows.push({date:isoOf(due),amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true});
+      rows.push({date:isoOf(due),amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true});
     }
   }
   return rows;
@@ -125,7 +135,7 @@ export function computeMonthlyPlanning(data: PlanningData, refDate: Date) {
       spentByCard.set(event.cardId, (spentByCard.get(event.cardId) ?? 0) + event.amountCents);
       if (event.estimated) estimatedByCard.set(event.cardId, (estimatedByCard.get(event.cardId) ?? 0) + event.amountCents);
     }
-    if (!event.credit) continue;
+    if (!event.credit && !event.fixed) continue;
     if (firstHalf(event.date)) firstCents += event.amountCents;
     else secondCents += event.amountCents;
   }

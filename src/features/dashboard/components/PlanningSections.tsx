@@ -88,7 +88,7 @@ export function FortnightSection({ summary }: { summary: DashboardSummary }) {
   return (
     <PaperCard className={surface}>
       <SectionHeading title="Pagos por quincena" />
-      <p className="mb-3 mt-1 text-aux text-muted">{monthLabel} · Tarjetas de crédito</p>
+      <p className="mb-3 mt-1 text-aux text-muted">{monthLabel} · Tarjetas de crédito y pagos fijos</p>
       <dl className="grid grid-cols-2 gap-2.5">
         {halves.map(({ name, period, cents }, index) => (
           <div className={cn(
