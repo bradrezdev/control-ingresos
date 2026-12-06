@@ -109,6 +109,20 @@ describe("parseCurrencyInput", () => {
     expect(parseCurrencyInput("1234")).toBe(123400);
   });
 
+  it("preserves thousands without decimals instead of dividing by a thousand", () => {
+    expect(parseCurrencyInput("1,000")).toBe(100000);
+    expect(parseCurrencyInput("1.000.000")).toBe(100000000);
+    expect(parseCurrencyInput("1,234,567")).toBe(123456700);
+  });
+
+  it("rejects malformed and unsafe amounts instead of guessing", () => {
+    expect(parseCurrencyInput("12,,34")).toBe(0);
+    expect(parseCurrencyInput("0x100")).toBe(0);
+    expect(parseCurrencyInput("1234.567")).toBe(0);
+    expect(parseCurrencyInput("90071992547409.92")).toBe(0);
+    expect(parseCurrencyInput("90071992547409.91")).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
   it("rejects multiple decimal separators", () => {
     expect(parseCurrencyInput("1.2.3")).toBe(0);
   });

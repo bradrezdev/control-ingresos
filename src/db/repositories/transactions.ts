@@ -4,6 +4,7 @@ import {
   type Transaction,
   type TransactionInput,
 } from '../schemas/transaction';
+import { uuid } from '@/lib/id/uuid';
 import { normalizeToDateString } from '@/lib/date/local';
 
 /**
@@ -25,6 +26,15 @@ function normalizeDateFields(tx: Transaction): Transaction {
   return next;
 }
 
+/** Drop fields from a prior transaction type or payment method on writes. */
+function parseForWrite(candidate: unknown): Transaction {
+  const transaction = TransactionSchema.parse(candidate);
+  if (transaction.type === 'expense' && transaction.paymentMethod !== 'debit' && transaction.paymentMethod !== 'credit') {
+    delete transaction.cardId;
+  }
+  return transaction;
+}
+
 export const transactionsRepo = {
   async list(): Promise<Transaction[]> {
     const all = await db.transactions.orderBy('date').reverse().toArray();
@@ -37,11 +47,7 @@ export const transactionsRepo = {
   },
 
   async create(input: TransactionInput): Promise<Transaction> {
-    const tx: Transaction = {
-      ...input,
-      id: crypto.randomUUID(),
-    } as Transaction;
-    TransactionSchema.parse(tx);
+    const tx = parseForWrite({ ...input, id: uuid() });
     await db.transactions.add(tx);
     return tx;
   },
@@ -49,8 +55,7 @@ export const transactionsRepo = {
   async update(id: string, patch: Partial<Transaction>): Promise<Transaction> {
     const existing = await db.transactions.get(id);
     if (!existing) throw new Error(`Transaction ${id} not found`);
-    const updated = { ...existing, ...patch, id: existing.id } as Transaction;
-    TransactionSchema.parse(updated);
+    const updated = parseForWrite({ ...existing, ...patch, id: existing.id });
     await db.transactions.put(updated);
     return updated;
   },

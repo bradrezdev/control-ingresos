@@ -1,9 +1,18 @@
+import { uuid } from '@/lib/id/uuid';
 import { db } from '../database';
 import {
   FixedPaymentSchema,
   type FixedPayment,
   type FixedPaymentInput,
 } from '../schemas/fixedPayment';
+
+function parseForWrite(input: unknown): FixedPayment {
+  const payment = FixedPaymentSchema.parse(input);
+  if (payment.paymentMethod !== 'debit' && payment.paymentMethod !== 'credit') delete payment.cardId;
+  if (payment.category === undefined) delete payment.category;
+  if (payment.msiMonths === undefined) delete payment.msiMonths;
+  return payment;
+}
 
 export const fixedPaymentsRepo = {
   async list(): Promise<FixedPayment[]> {
@@ -16,13 +25,12 @@ export const fixedPaymentsRepo = {
 
   async create(input: FixedPaymentInput): Promise<FixedPayment> {
     const now = new Date().toISOString();
-    const fp: FixedPayment = {
+    const fp = parseForWrite({
       ...input,
-      id: crypto.randomUUID(),
+      id: uuid(),
       createdAt: now,
       updatedAt: now,
-    };
-    FixedPaymentSchema.parse(fp);
+    });
     await db.fixedPayments.add(fp);
     return fp;
   },
@@ -30,14 +38,13 @@ export const fixedPaymentsRepo = {
   async update(id: string, patch: Partial<FixedPayment>): Promise<FixedPayment> {
     const existing = await db.fixedPayments.get(id);
     if (!existing) throw new Error(`FixedPayment ${id} not found`);
-    const updated: FixedPayment = {
+    const updated = parseForWrite({
       ...existing,
       ...patch,
       id: existing.id,
       createdAt: existing.createdAt,
       updatedAt: new Date().toISOString(),
-    };
-    FixedPaymentSchema.parse(updated);
+    });
     await db.fixedPayments.put(updated);
     return updated;
   },

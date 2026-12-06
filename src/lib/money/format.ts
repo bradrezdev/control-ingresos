@@ -70,67 +70,54 @@ export function displayToCents(display: number): number {
 }
 
 /**
- * Parse a user-entered currency string into a cents integer.
- *
- * Accepts:
- *   - "$1,234.50"  -> 123450
- *   - "1.234,50"   -> 123450   (es-MX / es-ES style)
- *   - "1234.5"     -> 123450
- *   - "1234"       -> 123400
- *   - "  $ 99.00 " -> 9900
- *   - ""           -> 0
- *   - null         -> 0
- *
- * Rejects:
- *   - "abc"        -> 0
- *   - "1.2.3"      -> 0
- *   - "1,234,567"  -> parsed (treated as thousand sep)
- *
- * Strategy: strip everything that is not a digit, sign, or decimal separator.
- * We then infer the decimal separator: the LAST `.` or `,` is treated as
- * decimal; the other as thousand separator.
+ * Parse a typed or pasted amount into integer cents. Supports decimal
+ * comma and decimal point and validates grouping before removing it:
+ * "1,000", "1.000", "1,000.50" and "1.000,50" retain their magnitude.
+ * An empty, malformed or unsafe amount cannot be saved as a valid value.
  */
 export function parseCurrencyInput(input: string | null | undefined): number {
-  if (input == null) return 0;
-  const trimmed = input.trim();
-  if (trimmed === "") return 0;
-
-  // Strip leading/trailing currency symbols, spaces, and alphabetic prefixes
-  // such as "USD 100" or "  $ 99.00  ". Internal alpha or symbols indicate
-  // garbage input.
-  const stripped = trimmed.replace(
+  const raw = input?.trim().replace(
     /^[a-zA-Z$€£¥₹\s]+|[a-zA-Z$€£¥₹\s]+$/g,
     "",
   );
+  if (!raw || !/^[+-]?[\d.,]+$/.test(raw) || !/\d/.test(raw)) return 0;
 
-  if (/[a-zA-Z]/.test(stripped)) return 0;
-  if (/[$€£¥₹]/.test(stripped)) return 0;
+  const sign = raw.startsWith("-") ? -1 : 1;
+  const unsigned = raw.replace(/^[+-]/, "");
+  const separators = [...unsigned].filter(c => c === "." || c === ",");
+  const lastSeparator = separators.at(-1);
+  let whole = unsigned;
+  let fraction = "";
 
-  if (stripped === "") return 0;
-
-  const lastDot = stripped.lastIndexOf(".");
-  const lastComma = stripped.lastIndexOf(",");
-
-  if (lastDot === -1 && lastComma === -1) {
-    const parsed = Number(stripped);
-    if (!Number.isFinite(parsed)) return 0;
-    return displayToCents(parsed);
+  function ungroup(value: string, separator: string): string | undefined {
+    const [first, ...groups] = value.split(separator);
+    if (!first || !/^\d{1,3}$/.test(first) || !groups.length ||
+        groups.some(group => !/^\d{3}$/.test(group))) return undefined;
+    return first + groups.join("");
   }
 
-  let normalized: string;
-  if (lastDot > lastComma) {
-    normalized = stripped.replace(/,/g, "");
-  } else {
-    normalized = stripped.replace(/\./g, "").replace(",", ".");
+  if (lastSeparator) {
+    const other = lastSeparator === "," ? "." : ",";
+    const index = unsigned.lastIndexOf(lastSeparator);
+    const before = unsigned.slice(0, index);
+    const after = unsigned.slice(index + 1);
+    const groupedInteger = unsigned.includes(other) ? undefined : ungroup(unsigned, lastSeparator);
+    if (groupedInteger !== undefined) {
+      whole = groupedInteger;
+    } else if (/^\d{0,2}$/.test(after) && !before.includes(lastSeparator)) {
+      const digits = before.includes(other) ? ungroup(before, other) : before;
+      if (digits === undefined || !/^\d*$/.test(digits)) return 0;
+      whole = digits || "0";
+      fraction = after;
+    } else {
+      return 0;
+    }
   }
 
-  const dotCount = (normalized.match(/\./g) ?? []).length;
-  if (dotCount > 1) return 0;
-
-  const parsed = Number(normalized);
-  if (!Number.isFinite(parsed)) return 0;
-
-  return displayToCents(parsed);
+  // Concatenate before converting to Number so no floating-point rounding
+  // or loss of cent precision occurs near the safe-integer boundary.
+  const cents = Number(whole + fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(cents) && cents !== 0 ? sign * cents : 0;
 }
 
 /** Inverse of `formatCurrency` for the most common MXN/USD cases. */

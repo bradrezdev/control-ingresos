@@ -9,7 +9,7 @@
  *   - Schema validation rejects bad data (negative amount, invalid period,
  *     missing cardId for debit/credit, msiMonths for non-credit)
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import "fake-indexeddb/auto";
 import { db } from "@/db/database";
 import { fixedPaymentsRepo } from "@/db/repositories/fixedPayments";
@@ -52,6 +52,17 @@ describe("fixedPaymentsRepo", () => {
 
     const fetched = await fixedPaymentsRepo.get(created.id);
     expect(fetched).toEqual(created);
+  });
+
+  it("creates an ID in browsers without crypto.randomUUID", async () => {
+    vi.stubGlobal("crypto", {});
+    try {
+      const created = await fixedPaymentsRepo.create(makeInput({ paymentMethod: "cash" }));
+      expect(created.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      expect((await fixedPaymentsRepo.get(created.id))?.cardId).toBeUndefined();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("update() modifies fields and bumps updatedAt", async () => {

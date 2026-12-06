@@ -29,11 +29,13 @@ import type { FixedPaymentsSummary, SelectedMonth } from "./types";
 export interface FixedPaymentsScreenProps {
   onCreate: () => void;
   onSelect: (fixedPayment: FixedPayment) => void;
+  notice?: string | null;
 }
 
 export function FixedPaymentsScreen({
   onCreate,
   onSelect,
+  notice,
 }: FixedPaymentsScreenProps): React.JSX.Element {
   const [selectedMonth, setSelectedMonth] = useState<SelectedMonth>("current");
   const { summary, isLoading, error, retry } = useFixedPaymentsSummary(selectedMonth);
@@ -49,6 +51,8 @@ export function FixedPaymentsScreen({
           </div>
         }
       />
+
+      {notice ? <p role="status" className="rounded-md bg-positive-bg px-4 py-3 text-sm font-semibold text-positive">{notice}</p> : null}
 
       {error !== null ? (
         <FixedPaymentsError message={error.message} onRetry={retry} />
