@@ -147,7 +147,7 @@ describe("computeDashboardSummary", () => {
 
   it.each([
     ["current", new Date(2026, 11, 6)],
-    ["next", new Date(2026, 10, 30)],
+    ["current", new Date(2026, 10, 30)],
   ] as const)("pairs the December payment with its November cut (%s)", (month, date) => {
     const plata = { ...cards[0]!, cutDay: 22, paymentDay: 20, daysToPayAfterCut: undefined };
     const summary = computeDashboardSummary({ ...data, cards: [plata] }, month, { today: date });

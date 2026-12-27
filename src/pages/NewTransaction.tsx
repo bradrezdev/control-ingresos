@@ -80,7 +80,7 @@ export function NewTransaction(): React.JSX.Element {
             suggestedCategories={collectCategories(transactions)}
             onSubmit={handleCreate}
             simulation={fixedPayments ? {
-              data: { cards, transactions, fixedPayments, currency },
+              data: { cards, transactions, fixedPayments, currency, cashFlow:settings.cashFlow },
               income: settings.incomeSchedule,
             } : undefined}
           />

@@ -10,10 +10,12 @@ import { useLiveSettings } from '@/hooks/useLiveSettings';
 import { settingsRepo } from '@/db/repositories';
 import { CashFlowEntrySchema, type CashFlow, type CashFlowEntry } from '@/db/schemas/settings';
 import { computeCashFlow, periodBounds, type FlowRow, type Half } from '@/engine/cashFlow';
-import { referenceDate, isoOf } from '@/engine/wallet';
+import { referenceDate, isoOf, computeNextDeadline, parseIsoDay } from '@/engine/wallet';
 import { formatCurrency } from '@/lib/money/format';
 import { parseExactAmount } from '@/lib/money/parseExactAmount';
 import { cn } from '@/lib/cn';
+
+import { CardStatementEditor } from "@/features/cards/sheets/CardStatementEditor";
 
 const emptyFlow: CashFlow = {entries:[]};
 const currencyValue = (cents: number | null | undefined) => cents == null ? '' : (cents / 100).toFixed(2);
@@ -96,7 +98,13 @@ export function CashFlowSection({date}:{date:Date}) {
       </PaperCard>
       <p className="text-xs text-muted">Las compras a crédito cuentan en la fecha de pago, no en la de compra. Los pagos sin fecha se reservan al inicio de la quincena restante. Se supone que los ingresos llegan antes de los pagos del mismo día. Los movimientos del día del saldo y anteriores ya se consideran incluidos. Actualiza tu saldo si haces otro pago ese mismo día.</p>
     </>:<PaperCard className="border border-border-subtle p-4"><p className="text-sm text-muted">{!flow.snapshot || !snapshotMatches?'Registra tu saldo real para ver cuánto dinero te quedará después de los próximos pagos.':'Esta quincena termina antes de la fecha de tu saldo registrado. Selecciona una quincena posterior.'}</p></PaperCard>}
-    {editor && <FlowEditor editor={editor} flow={flow} currency={currency} today={today} close={close} />}
+    {editor && (() => {
+      const item=editor.type==="entry"?editor.entry:null;
+      const card=cards.find(c=>c.id===item?.cardId);
+      return item?.kind==="card"&&card&&item.date
+        ? <CardStatementEditor card={card} deadline={computeNextDeadline(card,parseIsoDay(item.date))} close={close}/>
+        : <FlowEditor editor={editor} flow={flow} currency={currency} today={today} close={close}/>;
+    })()}
   </section>;
 }
 

@@ -6,8 +6,7 @@ import {
   ScreenHeader,
   SectionHeading,
 } from "@/components/ui/design";
-import { formatMonth } from "@/lib/date/format";
-import { computeNextDeadline, monthOf } from "@/engine/wallet";
+import { computeNextDeadline } from "@/engine/wallet";
 import { cn } from "@/lib/cn";
 import { CardPlastic } from "./CardPlastic";
 import { CardCarousel } from "./CardCarousel";
@@ -117,7 +116,7 @@ export function CardsScreen({
         ) : (
           <>
             <p className="text-xs text-muted">
-              Presupuesto de {formatMonth(monthOf(view.referenceDate))}
+              Próximo vencimiento de cada tarjeta
             </p>
             <div className="mt-1">
               <CardCarousel
@@ -143,7 +142,7 @@ export function CardsScreen({
                             <CardBudget
                               budget={budget}
                               currency={view.currency}
-                              spendingLabel={credit ? "Comprometido este mes" : "Gastado este mes"}
+                              spendingLabel={credit ? budget.confirmed?"Pago confirmado":"Registrado en el ciclo" : "Gastado este mes"}
                             />
                           ) : null}
                           {budget?.limitCents === null ? (
@@ -157,7 +156,8 @@ export function CardsScreen({
                           ) : null}
                         </div>
                         <div className="mt-3 flex items-end justify-end gap-3 border-t border-border-subtle pt-2">
-                          {deadline ? <CardDates cut={deadline.cut} due={deadline.due} /> : null}
+                          {deadline ? <div className="min-w-0 flex-1"><CardDates cut={deadline.cut} due={deadline.due} />
+                            <Link to={`/cards?sheet=reconcile&id=${card.id}&due=${deadline.due.toISOString().slice(0,10)}`} className="inline-flex min-h-11 items-center text-aux font-semibold text-primary">Conciliar saldo</Link></div> : null}
                           <button
                             type="button"
                             onClick={() => onOpenMenu(card.id)}

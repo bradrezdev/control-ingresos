@@ -99,6 +99,8 @@ export function Settings(): React.JSX.Element {
   const [saveError, setSaveError] = useState(false);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [viewSaving,setViewSaving]=useState(false);
+  const [viewError,setViewError]=useState(false);
 
   const {
     register,
@@ -182,6 +184,22 @@ export function Settings(): React.JSX.Element {
           back={{ to: "/", label: "Volver" }}
         />
 
+        <PaperCard className="p-5">
+          <div className="flex items-center justify-between gap-4">
+            <h2 className="text-title font-bold text-primary">Vista con más detalles</h2>
+            <button type="button" role="switch" aria-label="Vista con más detalles" aria-checked={live.detailedView??false}
+              aria-describedby="detailed-view-help" disabled={viewSaving}
+              className={`relative h-8 w-14 shrink-0 rounded-full transition-colors ${live.detailedView?"bg-green-600":"bg-gray-400"}`}
+              onClick={async()=>{
+                setViewSaving(true);setViewError(false);
+                try {await save({detailedView:!live.detailedView});} catch {setViewError(true);} finally {setViewSaving(false);}
+              }}>
+              <span aria-hidden className={`absolute top-1 left-1 size-6 rounded-full bg-white shadow-sm transition-transform ${live.detailedView?"translate-x-6":""}`}/>
+            </button>
+          </div>
+          <p id="detailed-view-help" className="mt-2 text-aux text-muted">Muestra el flujo de efectivo por quincena, el saldo proyectado después de cada pago y los importes pendientes. Desactívala para volver al resumen de gastos y tarjetas.</p>
+          {viewError&&<p role="alert" className="mt-2 text-sm text-danger">No se pudo cambiar la vista.</p>}
+        </PaperCard>
         <PaperCard id="ingresos-y-moneda" aria-labelledby="ingresos-y-moneda-titulo" className="p-5">
           <h2 id="ingresos-y-moneda-titulo" tabIndex={-1} className="scroll-m-4 text-title font-bold tracking-tight text-primary">
             Ingresos y moneda

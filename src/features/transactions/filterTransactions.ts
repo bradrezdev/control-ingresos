@@ -40,6 +40,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
         }
       : monthBounds(monthIso);
 
+  const inRange = (date:string) => (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
   const query = filters.search.trim();
   const items: TransactionListItem[] = [];
 
@@ -61,7 +62,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
     // Quick filter
     if (filters.quick === "income") {
       if (tx.type !== "income") continue;
-      if (tx.date < fromDate || tx.date > toDate) continue;
+      if (!inRange(tx.date)) continue;
       items.push({
         id: tx.id,
         tx,
@@ -73,7 +74,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
 
     if (filters.quick === "expense") {
       if (tx.type !== "expense") continue;
-      if (tx.date < fromDate || tx.date > toDate) continue;
+      if (!inRange(tx.date)) continue;
       items.push({
         id: tx.id,
         tx,
@@ -87,7 +88,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
       if (tx.type !== "expense_msi") continue;
 
       if (filters.msiView === "purchase") {
-        if (tx.date < fromDate || tx.date > toDate) continue;
+        if (!inRange(tx.date)) continue;
         // getCurrentMsiInstallment returns null outside the plan window, so
         // the row keeps the generic "MSI" chip in that case (S7).
         const installmentIndex = getCurrentMsiInstallment(tx, referenceDate);
@@ -101,13 +102,10 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
         });
       } else {
         const schedule = computeMsiSchedule(tx, new Date());
-        const monthFrom = fromDate.slice(0, 7);
-        const monthTo = toDate.slice(0, 7);
         for (const [i, entry] of schedule.entries()) {
           const entryMonthIso = `${entry.year}-${String(entry.month).padStart(2, "0")}`;
-          if (entryMonthIso < monthFrom || entryMonthIso > monthTo) continue;
           const displayDate = `${entryMonthIso}-01`;
-          if (displayDate < fromDate || displayDate > toDate) continue;
+          if (!inRange(displayDate)) continue;
           items.push({
             id: `${tx.id}#${i + 1}`,
             tx,
@@ -122,7 +120,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
     }
 
     // all
-    if (tx.date < fromDate || tx.date > toDate) continue;
+    if (!inRange(tx.date)) continue;
     const isIncome = tx.type === "income";
     const installmentIndex = tx.type === "expense_msi" ? getCurrentMsiInstallment(tx, referenceDate) : null;
     items.push({

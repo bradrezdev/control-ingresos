@@ -17,13 +17,14 @@ import { useUiStore } from "@/stores/uiStore";
 import {
   computeMsiPurchases,
   computeMsiTerms,
-  computeUpcomingPayments,
+  computeNextDeadline,
   referenceDate,
   type WalletMsiPurchase,
   type WalletPayment,
 } from "@/engine/wallet";
+import type { CashFlow } from "@/db/schemas/settings";
 import type { Card, FixedPayment, Transaction } from "@/db/schemas";
-import { computeMonthlyPlanning, type CardBudgetResult } from "@/engine/planning";
+import { computeMonthlyPlanning, computeCreditCycleBudget, computeReconciledPayment, type CardBudgetResult } from "@/engine/planning";
 
 /** Modelo de vista de la pantalla Tarjetas. */
 export interface WalletView {
@@ -63,6 +64,7 @@ export interface BuildWalletViewInput {
   currency: string;
   referenceDate: Date;
   selectedCardId: string | null;
+  cashFlow?: CashFlow | undefined;
 }
 
 /**
@@ -77,11 +79,16 @@ export function buildWalletView({
   fixedPayments,
   currency,
   referenceDate: ref,
-  selectedCardId,
+  selectedCardId, cashFlow,
 }: BuildWalletViewInput): WalletView {
-  const { cardBudgets } = computeMonthlyPlanning({ cards, transactions, fixedPayments, currency }, ref);
+  const data={ cards, transactions, fixedPayments, currency, cashFlow };
+  const { cardBudgets } = computeMonthlyPlanning(data, ref);
+  for(const card of cards.filter(c=>c.cardType==="credit")){
+    const deadline=computeNextDeadline(card,ref);
+    cardBudgets[card.id]=computeCreditCycleBudget(data,card,deadline.due,ref);
+  }
   const walletTransactions = transactions.filter((tx) => tx.currency === currency);
-  const payments = computeUpcomingPayments(cards, walletTransactions, fixedPayments, ref);
+  const payments = cards.filter(c=>c.cardType==="credit").map(c=>computeReconciledPayment(data,c,ref)).filter(p=>p.totalCents>0).sort((a,b)=>+a.due-+b.due);
   const purchases = computeMsiPurchases(cards, walletTransactions, ref);
 
   const active = selectedCardId
@@ -136,6 +143,7 @@ export function useWalletView(): UseWalletViewResult {
         transactions,
         fixedPayments,
         currency: settings.currency,
+        cashFlow:settings.cashFlow,
         referenceDate: ref,
         selectedCardId,
       });

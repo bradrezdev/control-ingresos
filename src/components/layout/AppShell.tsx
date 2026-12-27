@@ -57,30 +57,21 @@ function BottomNav(): React.JSX.Element {
           className={({ isActive }) =>
             cn(
               "group relative flex flex-col items-center justify-center",
-              "min-w-[56px] min-h-[48px] px-1 py-1 rounded-3xl",
+              "min-w-[48px] min-h-[52px] px-1 py-1 rounded-3xl",
               "transition-colors duration-fast ease-out-soft",
               "focus-visible:outline-offset-2",
-              isActive ? "text-primary" : "text-muted hover:text-body",
+              isActive ? "bg-selected text-primary" : "text-muted hover:text-body",
             )
           }
         >
-          {({ isActive }) => (
             <>
-              <span
-                className={cn(
-                  "inline-flex items-center justify-center",
-                  "h-[30px] px-3 rounded-[15px]",
-                  "transition-colors duration-fast ease-out-soft",
-                  isActive ? "bg-selected" : "bg-transparent",
-                )}
-              >
+              <span className="inline-flex h-[27px] items-center justify-center">
                 <item.icon className="size-5" aria-hidden strokeWidth={2} />
               </span>
               <span className="mt-0.5 text-chip font-semibold leading-tight">
                 {item.label}
               </span>
             </>
-          )}
         </NavLink>
       ))}
 
@@ -109,30 +100,21 @@ function BottomNav(): React.JSX.Element {
           className={({ isActive }) =>
             cn(
               "group relative flex flex-col items-center justify-center",
-              "min-w-[56px] min-h-[48px] px-1 py-1 rounded-3xl",
+              "min-w-[48px] min-h-[52px] px-1 py-1 rounded-3xl",
               "transition-colors duration-fast ease-out-soft",
               "focus-visible:outline-offset-2",
-              isActive ? "text-primary" : "text-muted hover:text-body",
+              isActive ? "bg-selected text-primary" : "text-muted hover:text-body",
             )
           }
         >
-          {({ isActive }) => (
             <>
-              <span
-                className={cn(
-                  "inline-flex items-center justify-center",
-                  "h-[30px] px-3 rounded-[15px]",
-                  "transition-colors duration-fast ease-out-soft",
-                  isActive ? "bg-selected" : "bg-transparent",
-                )}
-              >
+              <span className="inline-flex h-[27px] items-center justify-center">
                 <item.icon className="size-5" aria-hidden strokeWidth={2} />
               </span>
               <span className="mt-0.5 text-chip font-semibold leading-tight">
                 {item.label}
               </span>
             </>
-          )}
         </NavLink>
       ))}
     </nav>

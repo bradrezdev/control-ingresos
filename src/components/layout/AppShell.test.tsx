@@ -84,6 +84,9 @@ describe("AppShell", () => {
     );
     const active = screen.getByRole("link", { current: "page" });
     expect(active).toHaveAttribute("href", "/cards");
+    expect(active).toHaveClass("bg-selected");
+    expect(active).toHaveTextContent("Tarjetas");
+    expect(active.querySelector("svg")).not.toBeNull();
   });
 
   it("navigates to /transactions/new without openCreate state when the + button is clicked", async () => {

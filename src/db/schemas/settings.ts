@@ -33,10 +33,17 @@ export const CashFlowEntrySchema = z.object({
   ...periodFields,
   date: z.iso.date().optional(),
   cardId: z.uuid().optional(),
+  // An open cycle is a snapshot, not a finalized statement.
+  observedOn: z.iso.date().optional(),
+  creditAvailableCents: z.int().nonnegative().optional(),
+  currency: z.string().length(3).optional(),
 }).superRefine((entry, ctx) => {
   if (entry.date && (entry.date.slice(0,7) !== entry.month ||
       (Number(entry.date.slice(8)) <= 15 ? 1 : 2) !== entry.half)) {
     ctx.addIssue({code:'custom', path:['date'], message:'Fecha fuera de la quincena'});
+  }
+  if (entry.observedOn && (entry.kind !== 'card' || !entry.date || entry.observedOn > entry.date)) {
+    ctx.addIssue({code:'custom', path:['observedOn'], message:'Fecha de consulta inválida'});
   }
   if (entry.kind !== 'payment' && (!entry.date || entry.amountCents === null ||
       (entry.kind === 'card' && !entry.cardId))) {
@@ -56,6 +63,7 @@ export const SettingsSchema = z.object({
   currency: z.string().length(3).default('MXN'),
   incomeSchedule: IncomeScheduleSchema.optional(),
   cashFlow: CashFlowSchema.optional(),
+  detailedView: z.boolean().optional(),
   updatedAt: z.iso.datetime(),
 });
 

@@ -37,6 +37,8 @@ export interface CardDetailSheetProps {
   /** Pago previsto del ciclo en curso (puede ser null si no aplica). */
   payment: WalletPayment | null;
   currency: string;
+  creditAvailableCents?: number | undefined;
+  creditObservedOn?: string | undefined;
   onClose: () => void;
   onEdit: () => void;
   /** "Ver historial completo (N)" */
@@ -118,7 +120,7 @@ function ResumenTab({
   transactions,
   payment,
   currency,
-  onViewHistory,
+  onViewHistory,creditAvailableCents,creditObservedOn,
 }: Pick<
   CardDetailSheetProps,
   | "card"
@@ -126,6 +128,8 @@ function ResumenTab({
   | "payment"
   | "currency"
   | "onViewHistory"
+  | "creditAvailableCents"
+  | "creditObservedOn"
 >): React.JSX.Element {
   const ref = referenceDate();
   const cycle = computeWalletCycle(card, ref);
@@ -153,9 +157,9 @@ function ResumenTab({
       </div>
 
       <div className="mt-3 flex items-baseline justify-between gap-3">
-        <span className="text-aux text-muted">Disponible estimado</span>
+        <span className="text-aux text-muted">{creditAvailableCents!==undefined?`Crédito disponible informado (${creditObservedOn?.split("-").reverse().join("/")})`:"Crédito disponible estimado"}</span>
         <b className="text-lg font-bold tabular-nums text-ink">
-          {formatCurrency(usage.availableCents, currency)}
+          {formatCurrency(creditAvailableCents??usage.availableCents, currency)}
         </b>
       </div>
 
@@ -287,7 +291,7 @@ export function CardDetailSheet({
   currency,
   onClose,
   onEdit,
-  onViewHistory,
+  onViewHistory,creditAvailableCents,creditObservedOn,
 }: CardDetailSheetProps): React.JSX.Element {
   return (
     <Sheet open onClose={onClose} title={card.bank}>
@@ -301,6 +305,8 @@ export function CardDetailSheet({
             payment={payment}
             currency={currency}
             onViewHistory={onViewHistory}
+            creditAvailableCents={creditAvailableCents}
+            creditObservedOn={creditObservedOn}
           />
         ) : null}
 

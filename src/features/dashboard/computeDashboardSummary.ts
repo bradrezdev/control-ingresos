@@ -1,7 +1,7 @@
 import { format, getDaysInMonth, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Card, Transaction } from "@/db/schemas";
-import { computeCategoryAverages, computeMonthlyPlanning, computeProjectedBalance } from "@/engine/planning";
+import { computeCategoryAverages, computeCreditCycleBudget, computeMonthlyPlanning, computeProjectedBalance } from "@/engine/planning";
 import { computeNextDeadline, daysBetween, parseIsoDay, referenceDate } from "@/engine/wallet";
 import { summarizeMsiByTenure } from "@/engine/msiSummary";
 import { addMonths } from "@/lib/date/cycle";
@@ -144,14 +144,15 @@ export function computeDashboardSummary(
 
   const engineToday = referenceDate(today);
   const engineRef = referenceDate(refDate);
-  const dataForPlanning = {cards, transactions, fixedPayments, currency:settings.currency};
+  const dataForPlanning = {cards, transactions, fixedPayments, currency:settings.currency,cashFlow:settings.cashFlow};
   const planning = computeMonthlyPlanning(dataForPlanning, engineRef);
-  const displayRef = selectedMonth === "current" ? engineRef : parseIsoDay(`${engineRef.toISOString().slice(0,7)}-01`);
   const activeCards = cards.filter(card => !card.archived).sort((a,b) => a.priority - b.priority)
     .map(card => {
-      const deadline = card.cardType === "credit" ? computeNextDeadline(card, displayRef) : null;
+      const nextDeadline = card.cardType === "credit" ? computeNextDeadline(card,engineToday) : null;
+      const deadline=nextDeadline && selectedMonth==="next"
+        ? computeNextDeadline(card,new Date(+nextDeadline.due+86400000)) : nextDeadline;
       return {
-        card, budget:planning.cardBudgets[card.id]!,
+        card, budget:deadline?computeCreditCycleBudget(dataForPlanning,card,deadline.due,engineToday):planning.cardBudgets[card.id]!,
         cutDate: deadline?.cut ?? null,
         paymentDate: deadline?.due ?? null,
       };
@@ -168,14 +169,7 @@ export function computeDashboardSummary(
       : computeMonthlyPlanning(dataForPlanning, referenceDate(nextRefDate)).obligations
     : [];
   const upcomingObligations = [...currentObligations, ...nextObligations];
-  const confirmedCards = settings.cashFlow?.snapshot?.currency === settings.currency
-    ? (settings.cashFlow.entries.filter(entry => entry.kind === "card" && entry.date && entry.cardId && entry.amountCents !== null))
-    : [];
-  const dueOverrides = new Map(confirmedCards.map(entry => [`${entry.cardId}:${entry.date}`,entry.amountCents!]));
-  const urgentEvents = upcomingObligations.filter(event => !dueOverrides.has(`${event.cardId}:${event.date}`));
-  for (const entry of confirmedCards) {
-    if (entry.amountCents! > 0) urgentEvents.push({id:entry.id,description:entry.label,date:entry.date!,amountCents:entry.amountCents!,cardId:entry.cardId,credit:true,estimated:false});
-  }
+  const urgentEvents = upcomingObligations;
   const firstUrgent = urgentEvents
     .filter(event => event.credit && activeCards.some(({card}) => card.id === event.cardId))
     .map(event => ({ ...event, daysUntil:daysBetween(engineToday,parseIsoDay(event.date)) }))
@@ -196,6 +190,7 @@ export function computeDashboardSummary(
   return {
     currency: settings.currency,
     selectedMonth,
+    detailedView:settings.detailedView,
     monthLabel: capitalize(format(refDate, "MMMM", { locale: es })),
     currentMonthLabel: capitalize(format(today, "MMMM", { locale: es })),
     nextMonthLabel: capitalize(format(nextRefDate, "MMMM", { locale: es })),
@@ -205,7 +200,7 @@ export function computeDashboardSummary(
     lastDay:getDaysInMonth(refDate),
     activeCards,
     payments:planning.payments,
-    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef),
+    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef,settings.cashFlow?.snapshot?.currency===settings.currency?settings.cashFlow:undefined),
     categoryAverages:computeCategoryAverages(dataForPlanning,engineToday),
     urgentPayment,
     msiTotalDebt: msi.totalDebt,

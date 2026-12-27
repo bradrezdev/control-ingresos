@@ -462,6 +462,7 @@ export interface WalletPayment {
   fixed: WalletPaymentCharge[];
   /** Suma de los tres grupos. */
   totalCents: number;
+  statement?: {amountCents:number;observedOn?:string};
 }
 
 /** Normaliza una descripción para comparar cargos (sin tildes, minúsculas). */

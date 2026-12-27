@@ -40,6 +40,7 @@ export interface RecentTransactionRow {
 export interface DashboardSummary {
   currency: string;
   selectedMonth: SelectedMonth;
+  detailedView?: boolean | undefined;
   monthLabel: string;
   currentMonthLabel: string;
   nextMonthLabel: string;
@@ -67,5 +68,6 @@ export interface DashboardData {
     currency: string;
     incomeSchedule?: IncomeSchedule | undefined;
     cashFlow?: CashFlow | undefined;
+    detailedView?: boolean | undefined;
   };
 }

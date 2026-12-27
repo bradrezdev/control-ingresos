@@ -147,7 +147,7 @@ describe("CardDetailSheet", () => {
       plans: [createMsiPlan()],
     });
 
-    expect(screen.getByText("Disponible estimado")).toBeInTheDocument();
+    expect(screen.getByText("Crédito disponible estimado")).toBeInTheDocument();
     expect(screen.getByText("Pago previsto")).toBeInTheDocument();
     expect(screen.getByText("$458.26")).toBeInTheDocument();
   });

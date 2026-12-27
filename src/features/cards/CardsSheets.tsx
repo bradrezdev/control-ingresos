@@ -22,11 +22,12 @@ import { useCallback, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { cardsRepo } from "@/db/repositories";
 import { useLiveTransactions } from "@/hooks/useLiveTransactions";
-import { computeCardUsage, referenceDate } from "@/engine/wallet";
+import { computeCardUsage, computeNextDeadline, parseIsoDay, isoOf, referenceDate } from "@/engine/wallet";
 import type { CardInput } from "@/db/schemas";
 import type { WalletView } from "./wallet";
 import { ArchiveCardConfirm } from "./sheets/ArchiveCardConfirm";
 import { ArchivedCardsSheet } from "./sheets/ArchivedCardsSheet";
+import { CardStatementEditor } from "./sheets/CardStatementEditor";
 import { CardDetailSheet } from "./sheets/CardDetailSheet";
 import { CardFormSheet } from "./sheets/CardFormSheet";
 import { CardOptionsMenu } from "./sheets/CardOptionsMenu";
@@ -113,6 +114,14 @@ export function CardsSheets({
   if (sheet === null) return null;
 
   switch (sheet) {
+    case "reconcile": {
+      if(!card || card.cardType!=="credit") return null;
+      const due=params.get("due");
+      if(!due||!/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+      const deadline=computeNextDeadline(card,parseIsoDay(due));
+      if(isoOf(deadline.due)!==due) return null;
+      return <CardStatementEditor card={card} deadline={deadline} close={close}/>;
+    }
     case "credit":
       return <CreditInfoSheet onClose={close} />;
 
@@ -127,6 +136,8 @@ export function CardsSheets({
           plans={plans}
           payment={payment}
           currency={view.currency}
+          creditAvailableCents={view.cardBudgets[card.id]?.creditAvailableCents}
+          creditObservedOn={view.cardBudgets[card.id]?.creditObservedOn}
           onClose={close}
           onEdit={() => openSheet({ sheet: "edit", id: card.id })}
           onViewHistory={() => {
