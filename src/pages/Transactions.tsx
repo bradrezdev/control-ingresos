@@ -388,6 +388,8 @@ export function Transactions(): React.JSX.Element {
         <TransactionForm
           transaction={editing ?? undefined}
           currency={currency}
+          incomeSchedule={settings?.incomeSchedule}
+          cashFlow={settings?.cashFlow}
           cards={cards ?? []}
           suggestedCategories={collectCategories(transactions ?? [])}
           onSubmit={onSubmitForm}

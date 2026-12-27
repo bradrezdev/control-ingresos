@@ -39,7 +39,7 @@ describe('flujo de efectivo',()=>{
   });
   it('no duplica renta registrada ni ingresos ingresados; no usa movimientos anteriores al saldo',()=>{
     const actualRent:Transaction={id:'rent-tx',type:'expense',description:'Alquiler',amount:50000,currency:'MXN',date:'2027-01-01',paymentMethod:'cash'};
-    const actualIncome:Transaction={id:'income-tx',type:'income',description:'Ingreso',amount:180000,currency:'MXN',date:'2027-01-01',paymentMethod:'transfer'};
+    const actualIncome:Transaction={id:'income-tx',type:'income',description:'Ingreso',incomeOccurrence:'2027-01-01',amount:180000,currency:'MXN',date:'2027-01-01',paymentMethod:'transfer'};
     const actual={...data,transactions:[credit,actualRent,actualIncome]};
     expect(computeCashFlow(actual,schedule,base,'2027-01',1)!.paymentsCents).toBe(70000);
     expect(computeCashFlow(actual,schedule,base,'2027-01',1)!.incomeCents).toBe(180000);
@@ -113,4 +113,37 @@ it('reemplaza una previsión fija por su importe real, aun cuando cambie el prec
   const rows=computePaymentCalendar(actual,schedule,base,'2027-01',1);
   expect(rows.filter(r=>r.label==='Alquiler')).toMatchObject([{amountCents:52000,source:'recorded'}]);
   expect(computeCashFlow(actual,schedule,base,'2027-01',1)!.paymentsCents).toBe(72000);
+});
+
+describe("conciliación explícita de ingresos",()=>{
+  const monthly={frequency:"monthly" as const,payDay:15,amountCents:500000};
+  const forecastDay="2027-01-15";
+  const extra:Transaction={id:"sale",type:"income",description:"Venta",date:forecastDay,currency:"MXN",amount:20000,paymentMethod:"cash",incomeOccurrence:null};
+  const salary:Transaction={id:"salary",type:"income",description:"Pago empresa",date:forecastDay,currency:"MXN",amount:480000,paymentMethod:"transfer",incomeOccurrence:forecastDay};
+  const input={cards:[],fixedPayments:[],currency:"MXN",transactions:[extra]};
+  const opening:CashFlow={entries:[],snapshot:{date:"2026-12-31",amountCents:0,currency:"MXN"}};
+  it("conserva un ingreso adicional aunque coincida con la nómina prevista",()=>{
+    const rows=computePaymentCalendar(input,monthly,opening,"2027-01",1);
+    expect(rows.map(r=>r.amountCents).sort((a,b)=>a!-b!)).toEqual([20000,500000]);
+    expect(computeCashFlow(input,monthly,opening,"2027-01",1)!.closingCents).toBe(520000);
+    const sameAmount={...extra,amount:500000};
+    expect(computeCashFlow({...input,transactions:[sameAmount]},monthly,opening,"2027-01",1)!.closingCents).toBe(1000000);
+  });
+  it("el salario real sustituye el previsto una vez aunque tenga otro importe, y al borrarlo vuelve la previsión",()=>{
+    expect(computeCashFlow({...input,transactions:[extra,salary]},monthly,opening,"2027-01",1)!.closingCents).toBe(500000);
+    expect(computeCashFlow({...input,transactions:[extra,{...salary,amount:510000}]},monthly,opening,"2027-01",1)!.closingCents).toBe(530000);
+    expect(computeCashFlow(input,monthly,opening,"2027-01",1)!.closingCents).toBe(520000);
+  });
+  it("admite el cobro anticipado de otra quincena o mes sin mover el dinero de su fecha real",()=>{
+    const early={...salary,date:"2026-12-31"};
+    const earlyInput={...input,transactions:[extra,early]};
+    expect(computePaymentCalendar(earlyInput,monthly,opening,"2027-01",1).map(r=>r.amountCents)).toEqual([20000]);
+    expect(computePaymentCalendar(earlyInput,monthly,opening,"2026-12",2).map(r=>r.amountCents)).toEqual([480000]);
+  });
+  it("preserva conciliaciones antiguas de nómina identificable y evita inferir por fecha o importe",()=>{
+    const legacySale={...extra,incomeOccurrence:undefined,amount:500000};
+    const legacySalary={...salary,description:"Nómina",incomeOccurrence:undefined};
+    expect(computeCashFlow({...input,transactions:[legacySale]},monthly,opening,"2027-01",1)!.incomeCents).toBe(1000000);
+    expect(computeCashFlow({...input,transactions:[legacySalary,extra]},monthly,opening,"2027-01",1)!.incomeCents).toBe(500000);
+  });
 });

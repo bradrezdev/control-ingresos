@@ -76,6 +76,8 @@ export function NewTransaction(): React.JSX.Element {
         {ready ? (
           <TransactionForm
             currency={currency}
+            incomeSchedule={settings.incomeSchedule}
+            cashFlow={settings.cashFlow}
             cards={cards}
             suggestedCategories={collectCategories(transactions)}
             onSubmit={handleCreate}

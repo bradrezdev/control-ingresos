@@ -12,6 +12,7 @@ import { useTransactionSubmit } from "./useTransactionSubmit";
 import type { TransactionFormValues_Output } from "./TransactionForm";
 import { db } from "@/db/database";
 import { transactionsRepo } from "@/db/repositories";
+import { exportToJSON } from "@/lib/backup/export";
 
 const baseValues: TransactionFormValues_Output = {
   type: "expense",
@@ -133,4 +134,17 @@ describe("useTransactionSubmit", () => {
       expect(row).not.toHaveProperty(key);
     }
   });
+
+  it("persiste el vínculo del ingreso, lo puede cambiar a adicional y conserva el respaldo",async()=>{
+  const {result}=renderHook(()=>useTransactionSubmit("MXN"));
+  await act(async()=>result.current.createTransaction({...baseValues,type:"income",paymentMethod:"cash",incomeOccurrence:"2026-11-20"}));
+  const [row]=await transactionsRepo.list();
+  expect(row).toMatchObject({incomeOccurrence:"2026-11-20"});
+  expect((await exportToJSON()).data.transactions[0]).toMatchObject({incomeOccurrence:"2026-11-20"});
+  await act(async()=>result.current.updateTransaction(row!.id,{...baseValues,type:"income",paymentMethod:"cash",incomeOccurrence:null}));
+  expect(await transactionsRepo.get(row!.id)).toMatchObject({incomeOccurrence:null});
+  await act(async()=>result.current.updateTransaction(row!.id,{...baseValues}));
+  expect(await transactionsRepo.get(row!.id)).not.toHaveProperty("incomeOccurrence");
+});
+
 });

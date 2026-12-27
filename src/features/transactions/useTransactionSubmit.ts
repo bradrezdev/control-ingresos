@@ -22,7 +22,7 @@ function toTransactionInput(values: TransactionFormValues_Output, currency: stri
     if (paymentMethod !== "cash" && paymentMethod !== "transfer") {
       throw new Error("Elige efectivo o transferencia para el ingreso");
     }
-    return { ...shared, type, paymentMethod };
+    return { ...shared, type, paymentMethod, incomeOccurrence:values.incomeOccurrence };
   }
 
   if (type === "expense") {

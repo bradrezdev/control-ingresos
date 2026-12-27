@@ -28,6 +28,9 @@ const BaseTransaction = z.object({
 export const IncomeSchema = BaseTransaction.extend({
   type: z.literal('income'),
   paymentMethod: z.enum(['cash', 'transfer']),
+  // Date of the expected deposit this actual movement settles. Null means
+  // explicitly additional income; undefined preserves legacy backups.
+  incomeOccurrence: z.iso.date().nullable().optional(),
 });
 
 /** Gasto directo (no MSI). */

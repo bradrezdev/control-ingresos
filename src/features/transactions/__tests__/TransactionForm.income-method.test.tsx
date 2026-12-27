@@ -135,3 +135,19 @@ describe("TransactionForm paymentMethod options by type", () => {
     expect(submitted.paymentMethod).toBe("transfer");
   });
 });
+
+it("vincula un cobro previsto desde el mismo formulario, o lo registra como adicional",async()=>{
+  const onSubmit=vi.fn();
+  render(<TransactionForm currency="MXN" incomeSchedule={{frequency:"monthly",payDay:15,amountCents:500000}} onSubmit={onSubmit}/>);
+  const user=userEvent.setup();
+  await user.click(screen.getByRole("button",{name:"Ingreso"}));
+  const select=screen.getByLabelText("Tipo de ingreso") as HTMLSelectElement;
+  expect(select.value).toBe("choose");
+  const occurrence=Array.from(select.options).find(o=>/^\d{4}-/.test(o.value))!.value;
+  await user.selectOptions(select,occurrence);
+  await user.type(screen.getByLabelText("Monto"),"4800");
+  await user.type(screen.getByLabelText("Descripción"),"Pago empresa");
+  await user.click(screen.getByRole("button",{name:/Guardar movimiento/i}));
+  await waitFor(()=>expect(onSubmit).toHaveBeenCalledTimes(1));
+  expect(onSubmit.mock.calls[0]![0].incomeOccurrence).toBe(occurrence);
+});
