@@ -52,6 +52,7 @@ export function computeFixedPaymentsSummary(
   // would let the UTC month drift near midnight in offset timezones.
   const refDate = new Date(Date.UTC(year, monthIndex, 1));
 
+  fixedPayments=fixedPayments.filter(payment=>!payment.currency||payment.currency===currency);
   const dueRows: FixedPayment[] = [];
   const upcomingRows: FixedPayment[] = [];
   for (const fp of fixedPayments) {

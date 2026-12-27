@@ -37,12 +37,12 @@ describe("purchase simulation", () => {
     expect(result).toMatchObject({
       status: "ready",
       payments: [
-        { date: "2026-12-15", amountCents: 400 },
+        { date: "2026-12-15", amountCents: 401 },
         { date: "2027-01-15", amountCents: 400 },
-        { date: "2027-02-15", amountCents: 401 },
+        { date: "2027-02-15", amountCents: 400 },
       ],
-      firstMonth: { month: "2026-12", budget: { availableCents: 100 }, balance: { balanceCents: 30 } },
-      firstDeficit: { month: "2027-02", balance: { balanceCents: -21 } },
+      firstMonth: { month: "2026-12", budget: { availableCents: 99 }, balance: { balanceCents: 29 } },
+      firstDeficit: { month: "2027-02", balance: { balanceCents: -20 } },
     });
   });
 

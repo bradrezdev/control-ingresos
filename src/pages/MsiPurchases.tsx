@@ -15,9 +15,8 @@ import { MsiPurchasesScreen } from "@/features/cards/msi/MsiPurchasesScreen";
 import {
   computeMsiPurchases,
   computeMsiTerms,
-  referenceDate,
+  referenceDate, monthOf, parseIsoDay,
 } from "@/engine/wallet";
-import { dateToMonthIso, monthIsoToDate } from "@/lib/date/format";
 
 function MsiPurchasesSkeleton(): React.JSX.Element {
   return (
@@ -43,25 +42,25 @@ export function MsiPurchases(): React.JSX.Element {
   const monthParam = searchParams.get("month");
   const termParam = searchParams.get("term");
 
-  const month = monthParam ?? dateToMonthIso(referenceDate());
+  const month = monthParam && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthParam)?monthParam:monthOf(referenceDate());
   const selectedTerm =
     termParam !== null && termParam !== "" ? Number(termParam) : null;
 
   const reference = useMemo(() => {
     try {
-      return monthIsoToDate(month);
+      return parseIsoDay(`${month}-01`);
     } catch {
       return referenceDate();
     }
   }, [month]);
 
   const { purchases, terms, error } = useMemo(() => {
-    if (cards === undefined || transactions === undefined) {
+    if (cards === undefined || transactions === undefined || settings===undefined) {
       return { purchases: [], terms: [], error: null };
     }
     try {
-      const active = cards.filter((card) => card.archived !== true);
-      const all = computeMsiPurchases(active, transactions, reference);
+      const active = cards.filter(card=>!card.currency||card.currency===settings.currency);
+      const all = computeMsiPurchases(active, transactions.filter(tx=>tx.currency===settings.currency), reference);
       const available = computeMsiTerms(all);
       const filtered =
         selectedTerm !== null
@@ -78,7 +77,7 @@ export function MsiPurchases(): React.JSX.Element {
             : new Error("No se pudo leer la cartera guardada.", { cause }),
       };
     }
-  }, [cards, transactions, reference, selectedTerm]);
+  }, [cards, transactions, reference, selectedTerm, settings]);
 
   if (cards === undefined || transactions === undefined || settings === undefined) {
     return <MsiPurchasesSkeleton />;

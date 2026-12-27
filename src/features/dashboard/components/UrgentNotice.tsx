@@ -13,7 +13,7 @@ export function UrgentNotice({ payment, currency }: UrgentNoticeProps): React.JS
   const { bank, daysUntil, amountCents, paymentDate } = payment;
 
   const when =
-    daysUntil === 0
+    payment.isOverdue? `${bank} · pago vencido` : daysUntil === 0
       ? `${bank} vence hoy`
       : daysUntil === 1
         ? `${bank} vence mañana`
@@ -21,7 +21,7 @@ export function UrgentNotice({ payment, currency }: UrgentNoticeProps): React.JS
 
   return (
     <NavLink
-      to="/cards"
+      to={`/cards?sheet=payment&id=${payment.cardId}&due=${paymentDate.toISOString().slice(0,10)}`}
       className="flex min-h-14 items-center gap-3 rounded-lg border border-warning/15 bg-warning-bg px-3.5 py-2.5 text-warning transition-colors hover:border-warning/40 focus-visible:outline-2 focus-visible:outline-offset-2"
     >
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-warning/12">

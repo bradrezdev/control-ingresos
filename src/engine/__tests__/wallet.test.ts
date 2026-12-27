@@ -142,13 +142,13 @@ const PURCHASES: Transaction[] = [
 ];
 
 const FIXED: FixedPayment[] = [
-  { id: 'f1', amount: 200_000, description: 'Hybidge', paymentDay: 13, period: 'monthly', category: 'Escuela', paymentMethod: 'cash', cardId: STORI.id, createdAt: '2026-06-06T12:00:00.000Z', updatedAt: '2026-06-06T12:00:00.000Z' },
-  { id: 'f2', amount: 23_900, description: 'Apple Music Familia', paymentDay: 1, period: 'monthly', category: 'Entretenimiento', paymentMethod: 'cash', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
-  { id: 'f3', amount: 4_900, description: 'iCloud Storage', paymentDay: 1, period: 'monthly', category: 'Suscripción', paymentMethod: 'cash', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
-  { id: 'f4', amount: 18_000, description: 'Minimax API', paymentDay: 1, period: 'monthly', category: 'AI', paymentMethod: 'cash', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
-  { id: 'f5', amount: 30_000, description: 'Saldo OXXO', paymentDay: 1, period: 'monthly', category: 'Comunicación', paymentMethod: 'cash', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
-  { id: 'f6', amount: 300_000, description: 'Gasolina', paymentDay: 1, period: 'monthly', category: 'Transporte', paymentMethod: 'cash', cardId: STORI.id, createdAt: '2026-09-22T12:00:00.000Z', updatedAt: '2026-09-22T12:00:00.000Z' },
-  { id: 'f7', amount: 770_000, description: 'Renta', paymentDay: 1, period: 'monthly', category: 'Hogar', paymentMethod: 'transfer', cardId: MERCADO.id, createdAt: '2026-10-13T12:00:00.000Z', updatedAt: '2026-10-13T12:00:00.000Z' },
+  { id: 'f1', amount: 200_000, description: 'Hybidge', paymentDay: 13, period: 'monthly', category: 'Escuela', paymentMethod: 'credit', cardId: STORI.id, createdAt: '2026-06-06T12:00:00.000Z', updatedAt: '2026-06-06T12:00:00.000Z' },
+  { id: 'f2', amount: 23_900, description: 'Apple Music Familia', paymentDay: 1, period: 'monthly', category: 'Entretenimiento', paymentMethod: 'credit', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
+  { id: 'f3', amount: 4_900, description: 'iCloud Storage', paymentDay: 1, period: 'monthly', category: 'Suscripción', paymentMethod: 'credit', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
+  { id: 'f4', amount: 18_000, description: 'Minimax API', paymentDay: 1, period: 'monthly', category: 'AI', paymentMethod: 'credit', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
+  { id: 'f5', amount: 30_000, description: 'Saldo OXXO', paymentDay: 1, period: 'monthly', category: 'Comunicación', paymentMethod: 'credit', cardId: STORI.id, createdAt: '2026-09-16T12:00:00.000Z', updatedAt: '2026-09-16T12:00:00.000Z' },
+  { id: 'f6', amount: 300_000, description: 'Gasolina', paymentDay: 1, period: 'monthly', category: 'Transporte', paymentMethod: 'credit', cardId: STORI.id, createdAt: '2026-09-22T12:00:00.000Z', updatedAt: '2026-09-22T12:00:00.000Z' },
+  { id: 'f7', amount: 770_000, description: 'Renta', paymentDay: 1, period: 'monthly', category: 'Hogar', paymentMethod: 'credit', cardId: MERCADO.id, createdAt: '2026-10-13T12:00:00.000Z', updatedAt: '2026-10-13T12:00:00.000Z' },
 ];
 
 const ALL = [...PLANS, ...PURCHASES];
@@ -173,14 +173,14 @@ describe('wallet engine', () => {
   describe('crédito usado y disponible', () => {
     it('suma las cuotas MSI pendientes y las compras que siguen vigentes', () => {
       const plata = computeCardUsage(PLATA, ALL, REF);
-      expect(plata.usedCents).toBe(320_782);
-      expect(plata.availableCents).toBe(2_229_218);
-      expect(plata.percent).toBe(13);
+      expect(plata.usedCents).toBe(352_859);
+      expect(plata.availableCents).toBe(2_197_141);
+      expect(plata.percent).toBe(14);
 
       const mercado = computeCardUsage(MERCADO, ALL, REF);
-      expect(mercado.usedCents).toBe(3_602_084);
-      expect(mercado.availableCents).toBe(1_777_916);
-      expect(mercado.percent).toBe(67);
+      expect(mercado.usedCents).toBe(3_864_941);
+      expect(mercado.availableCents).toBe(1_515_059);
+      expect(mercado.percent).toBe(72);
 
       const stori = computeCardUsage(STORI, ALL, REF);
       expect(stori.usedCents).toBe(0);
@@ -193,9 +193,9 @@ describe('wallet engine', () => {
         CARDS.map((card) => computeCardUsage(card, ALL, REF)),
       );
       expect(portfolio.limitCents).toBe(9_130_000);
-      expect(portfolio.usedCents).toBe(3_922_866);
-      expect(portfolio.availableCents).toBe(5_207_134);
-      expect(portfolio.percent).toBe(43);
+      expect(portfolio.usedCents).toBe(4_217_800);
+      expect(portfolio.availableCents).toBe(4_912_200);
+      expect(portfolio.percent).toBe(46);
       expect(portfolio.cardCount).toBe(3);
     });
 
@@ -226,8 +226,8 @@ describe('wallet engine', () => {
 
     it('Mercado Pago: cuotas MSI más la renta del ciclo', () => {
       const payment = computeExpectedPayment(MERCADO, ALL, FIXED, REF);
-      expect(payment.totalCents).toBe(1_023_032);
-      expect(payment.installments).toHaveLength(5);
+      expect(payment.totalCents).toBe(1_032_857);
+      expect(payment.installments).toHaveLength(6);
       expect(payment.fixed.map((charge) => charge.description)).toEqual(['Renta']);
     });
 
@@ -239,7 +239,7 @@ describe('wallet engine', () => {
         'Mercado Pago',
       ]);
       expect(upcoming.map((payment) => payment.totalCents)).toEqual([
-        45_826, 576_800, 1_023_032,
+        45_826, 576_800, 1_032_857,
       ]);
     });
   });
@@ -249,8 +249,8 @@ describe('wallet engine', () => {
       const purchases = computeMsiPurchases(CARDS, ALL, REF);
       expect(purchases).toHaveLength(8);
       expect(purchases[0]!.description).toBe('Galaxy S26 Papá');
-      expect(purchases[0]!.remainingCents).toBe(1_410_104);
-      expect(purchases[0]!.installmentsLeft).toBe(19);
+      expect(purchases[0]!.remainingCents).toBe(1_484_320);
+      expect(purchases[0]!.installmentsLeft).toBe(20);
       expect(purchases[0]!.term).toBe(24);
     });
 
@@ -265,7 +265,7 @@ describe('wallet engine', () => {
       expect(filtered).toHaveLength(2);
       expect(
         filtered.reduce((sum, purchase) => sum + purchase.remainingCents, 0),
-      ).toBe(320_782);
+      ).toBe(352_859);
     });
   });
 

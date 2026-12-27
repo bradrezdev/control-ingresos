@@ -15,6 +15,7 @@ export interface PaymentDetailSheetProps {
   onClose: () => void;
   /** "Ver tarjeta" */
   onOpenCard: () => void;
+  onReconcile?:()=>void;
 }
 
 function KeyValue({ label, value }: { label: string; value: string }) {
@@ -93,7 +94,7 @@ export function PaymentDetailSheet({
   payment,
   currency,
   onClose,
-  onOpenCard,
+  onOpenCard,onReconcile,
 }: PaymentDetailSheetProps): React.JSX.Element {
   const title = `Pago previsto de ${payment.card.bank}`;
 
@@ -102,7 +103,7 @@ export function PaymentDetailSheet({
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1 rounded-md bg-surface-inset p-4">
           <span className="text-aux text-muted">
-            Vence el {formatDayAndMonth(utcDateToLocal(payment.due))}
+            {payment.daysLeft<0?"Venció el":"Vence el"} {formatDayAndMonth(utcDateToLocal(payment.due))}
           </span>
           <strong className="text-3xl font-extrabold tracking-tight tabular-nums text-ink">
             {formatCurrency(payment.totalCents, currency)}
@@ -146,6 +147,7 @@ export function PaymentDetailSheet({
           </p>
         ) : null}
 
+        {onReconcile&&<button type="button" onClick={onReconcile} className="min-h-11 rounded-md bg-surface-inset font-semibold text-primary">Conciliar importe pendiente</button>}
         <button
           type="button"
           onClick={onOpenCard}

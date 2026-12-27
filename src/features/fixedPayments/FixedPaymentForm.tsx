@@ -10,6 +10,8 @@ import { AmountInput } from "@/components/form/AmountInput";
 import { useLiveCards } from "@/hooks/useLiveCards";
 import { useFixedPaymentsStore } from "@/stores/fixedPaymentsStore";
 import { useSettingsStore } from "@/stores/settingsStore";
+import { firstFixedPaymentDate } from "@/engine/fixedPayments";
+import { formatDate } from "@/lib/date/format";
 import { getMsiMonthlyAmount } from "@/engine/msi";
 import { formatCurrency } from "@/lib/money/format";
 import type { FixedPayment, FixedPaymentInput } from "@/db/schemas/fixedPayment";
@@ -87,7 +89,7 @@ export function FixedPaymentForm({
   const values = watch();
   const { amount, paymentMethod, cardId, msiMonths } = values;
   const needsCard = usesCard(paymentMethod);
-  const availableCards = (cards ?? []).filter((card) => card.cardType === paymentMethod &&
+  const availableCards = (cards ?? []).filter((card) => (!card.currency||card.currency===currency)&&card.cardType === paymentMethod &&
     (!card.archived || card.id === fixedPayment?.cardId));
   const validSelectedCard = availableCards.some((card) => card.id === cardId);
   const monthlyPreview = paymentMethod === "credit" && msiMonths && amount > 0
@@ -158,7 +160,7 @@ export function FixedPaymentForm({
             onChangeCents={(cents) => setValue("amount", cents, { shouldDirty: true })} />
           {monthlyPreview !== null && msiMonths ? (
             <p aria-live="polite" className="mt-2 text-aux text-muted">
-              Cuota mensual: <strong className="text-ink">{formatCurrency(monthlyPreview, currency)}</strong> durante {msiMonths} meses.
+              Cuota mensual de cada cargo: <strong className="text-ink">{formatCurrency(monthlyPreview, currency)}</strong> durante {msiMonths} meses. Si el cargo es recurrente, las cuotas se pueden acumular.
             </p>
           ) : null}
         </PaperCard>
@@ -225,6 +227,7 @@ export function FixedPaymentForm({
               <Select id="fp-period" options={PERIOD_OPTIONS} {...register("period")} />
             </div>
           </div>
+          {!isEdit && Number.isInteger(values.paymentDay)&&values.paymentDay>=1&&values.paymentDay<=31&&<p className="text-xs text-muted">Primer cargo previsto: {formatDate(firstFixedPaymentDate(values.paymentDay))}.</p>}
         </PaperCard>
       </fieldset>
 

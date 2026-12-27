@@ -47,10 +47,10 @@ describe('summarizeMsiByTenure', () => {
     expect(result[3]).toEqual({ activeCount: 0, totalDebt: 0 });
   });
 
-  it('ignora MSI que aún no inician', () => {
+  it('incluye compromisos de compras ya hechas cuya primera cuota aún no inicia', () => {
     const tx = makeMsi({ msiMonths: 6, msiStartDate: '2026-07-15T10:00:00.000Z' });
     const result = summarizeMsiByTenure([tx], today);
-    expect(result[6]).toEqual({ activeCount: 0, totalDebt: 0 });
+    expect(result[6]).toEqual({ activeCount: 1, totalDebt: 1200 });
   });
 
   it('suma múltiples MSI del mismo plazo', () => {

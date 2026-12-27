@@ -21,7 +21,7 @@
  * validaciones) with es-MX tuteo messages; the hint surfaces the first
  * issue by field priority, exactly like the prototype's `issue()`.
  */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -30,6 +30,7 @@ import { parseISO } from "date-fns";
 import { Chip, PaperCard, SegmentedControl } from "@/components/ui/design";
 import { AmountInput } from "@/components/form/AmountInput";
 import { isInternal, NON_CONSUMPTION_CATEGORIES } from "@/engine/planning";
+import { isoOf, parseIsoDay, purchaseDueDate } from "@/engine/wallet";
 import { getMsiMonthlyAmount, MSI_TERMS } from "@/engine/msi";
 import { formatDayAndMonth, toIsoDateString } from "@/lib/date/format";
 import { formatCurrency } from "@/lib/money/format";
@@ -76,7 +77,7 @@ function transactionFormSchema(cards: readonly Card[], currentCardId?: string) {
     if (values.type === "income" && values.paymentMethod !== "cash" && values.paymentMethod !== "transfer") {
       ctx.addIssue({ code: "custom", path: ["paymentMethod"], message: "Elige efectivo o transferencia para el ingreso" });
     }
-    if (values.paymentMethod === "credit" && !values.cardId) {
+    if ((values.paymentMethod === "credit" || values.paymentMethod === "debit") && !values.cardId) {
       ctx.addIssue({ code: "custom", path: ["cardId"], message: "Elige una tarjeta" });
     } else if (
       (values.paymentMethod === "credit" || values.paymentMethod === "debit") &&
@@ -86,7 +87,7 @@ function transactionFormSchema(cards: readonly Card[], currentCardId?: string) {
     ) {
       ctx.addIssue({ code: "custom", path: ["cardId"], message: "Elige una tarjeta disponible" });
     }
-    if (values.type === "expense_msi" && !dateField.safeParse(values.msiStartDate).success) {
+    if (values.type === "expense_msi" && (!dateField.safeParse(values.msiStartDate).success || (values.msiStartDate??"")<values.date)) {
       ctx.addIssue({ code: "custom", path: ["msiStartDate"], message: "Revisa la fecha de la primera cuota" });
     }
   });
@@ -176,7 +177,7 @@ export function TransactionForm({
 }: TransactionFormProps): React.JSX.Element {
   const isEdit = !!transaction;
   const currentCardId = transaction && "cardId" in transaction ? transaction.cardId : undefined;
-  const availableCards = cards.filter((card) => !card.archived || card.id === currentCardId);
+  const availableCards = cards.filter((card) => (!card.currency||card.currency===currency)&&!card.archived || card.id === currentCardId);
   const schema = transactionFormSchema(availableCards, currentCardId);
 
   const uid = useId();
@@ -205,9 +206,11 @@ export function TransactionForm({
     defaultValues: defaultsFor(transaction),
   });
 
+  const manualFirstDate=useRef(transaction?.type==="expense_msi");
   // Reset when the edit sheet receives a different transaction.
   useEffect(() => {
     reset(defaultsFor(transaction));
+    manualFirstDate.current=transaction?.type==="expense_msi";
     setOtherTerm(
       transaction?.type === "expense_msi"
         ? !QUICK_TERMS.includes(transaction.msiMonths)
@@ -264,9 +267,15 @@ export function TransactionForm({
   const issue = previewValidation.success ? null : previewValidation.error.issues[0]?.message ?? "Revisa los datos del movimiento";
   const formInvalid = issue !== null;
 
+  function suggestFirstDate(card:Card|undefined,date:string) {
+    if(manualFirstDate.current||card?.cardType!=="credit"||!dateField.safeParse(date).success)return;
+    setValue("msiStartDate",isoOf(purchaseDueDate(card,parseIsoDay(date))),{shouldDirty:true});
+  }
+
   function selectType(next: string): void {
     const type = next as TransactionFormValues["type"];
     setValue("type", type, { shouldDirty: true });
+    if(type==="expense_msi")suggestFirstDate(availableCards.find(c=>c.id===watchedCardId),watchedDate??"");
     if (type === "expense_msi" && watchedMethod !== "credit") {
       setValue("paymentMethod", "credit", { shouldDirty: true });
       setValue("cardId", "", { shouldDirty: true });
@@ -284,6 +293,7 @@ export function TransactionForm({
   function selectAccountOption(option: AccountOption): void {
     setValue("paymentMethod", option.method, { shouldDirty: true });
     setValue("cardId", option.card?.id ?? "", { shouldDirty: true });
+    if(isMsi)suggestFirstDate(option.card,watchedDate??"");
     if (option.method !== "transfer" && isInternal(watchedCategory)) {
       setValue("category", "", { shouldDirty: true });
     }
@@ -507,11 +517,10 @@ export function TransactionForm({
             type="date"
             aria-label="Fecha del movimiento"
             value={watchedDate ?? ""}
-            onChange={(e) =>
-              setValue("date", e.target.value, {
-                shouldDirty: true,
-              })
-            }
+            onChange={(e) => {
+              setValue("date",e.target.value,{shouldDirty:true});
+              if(isMsi)suggestFirstDate(availableCards.find(c=>c.id===watchedCardId),e.target.value);
+            }}
             className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
           />
         </label>
@@ -530,11 +539,10 @@ export function TransactionForm({
                 id={firstDateId}
                 type="date"
                 value={watchedMsiStartDate ?? ""}
-                onChange={(e) =>
-                  setValue("msiStartDate", e.target.value, {
-                    shouldDirty: true,
-                  })
-                }
+                onChange={(e) => {
+                  manualFirstDate.current=true;
+                  setValue("msiStartDate",e.target.value,{shouldDirty:true});
+                }}
                 className={fieldInputClass}
               />
             </div>

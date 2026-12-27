@@ -1,8 +1,8 @@
 import { format, getDaysInMonth, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import type { Card, Transaction } from "@/db/schemas";
-import { computeCategoryAverages, computeCreditCycleBudget, computeMonthlyPlanning, computeProjectedBalance } from "@/engine/planning";
-import { computeNextDeadline, daysBetween, parseIsoDay, referenceDate } from "@/engine/wallet";
+import { cardStatements, computeCategoryAverages, computeCreditCycleBudget, computeMonthlyPlanning, computeProjectedBalance } from "@/engine/planning";
+import { computeNextDeadline, daysBetween, isoOf, parseIsoDay, referenceDate } from "@/engine/wallet";
 import { summarizeMsiByTenure } from "@/engine/msiSummary";
 import { addMonths } from "@/lib/date/cycle";
 import { toIsoDateString } from "@/lib/date/format";
@@ -68,8 +68,9 @@ function accountNameForTransaction(
 function buildMsiGroups(
   transactions: Transaction[],
   refDate: Date,
+  cards:Card[],
 ): { groups: MsiGroupRow[]; totalDebt: number; activeCount: number } {
-  const summary = summarizeMsiByTenure(transactions, refDate);
+  const summary = summarizeMsiByTenure(transactions, refDate,cards);
   const groups = Object.entries(summary)
     .map(([tenure, data]) => ({
       tenure: Number(tenure),
@@ -146,7 +147,7 @@ export function computeDashboardSummary(
   const engineRef = referenceDate(refDate);
   const dataForPlanning = {cards, transactions, fixedPayments, currency:settings.currency,cashFlow:settings.cashFlow};
   const planning = computeMonthlyPlanning(dataForPlanning, engineRef);
-  const activeCards = cards.filter(card => !card.archived).sort((a,b) => a.priority - b.priority)
+  const activeCards = cards.filter(card => !card.archived&&(!card.currency||card.currency===settings.currency)).sort((a,b) => a.priority - b.priority)
     .map(card => {
       const nextDeadline = card.cardType === "credit" ? computeNextDeadline(card,engineToday) : null;
       const deadline=nextDeadline && selectedMonth==="next"
@@ -157,8 +158,9 @@ export function computeDashboardSummary(
         paymentDate: deadline?.due ?? null,
       };
     });
-  const msi = buildMsiGroups(transactions, engineRef);
-  const recent = buildRecentTransactions(transactions, cards, refDate);
+  const currencyTransactions=transactions.filter(tx=>tx.currency===settings.currency);
+  const msi = buildMsiGroups(currencyTransactions, engineRef,cards);
+  const recent = buildRecentTransactions(currencyTransactions, cards, refDate);
   const nextRefDate = addMonths(today, 1);
   const currentObligations = selectedMonth === "current"
     ? planning.obligations
@@ -169,13 +171,20 @@ export function computeDashboardSummary(
       : computeMonthlyPlanning(dataForPlanning, referenceDate(nextRefDate)).obligations
     : [];
   const upcomingObligations = [...currentObligations, ...nextObligations];
-  const urgentEvents = upcomingObligations;
+  const urgentEvents = [...upcomingObligations];
+  for(const entry of cardStatements(dataForPlanning)){
+    if(!entry.observedOn&&entry.date&&entry.date<isoOf(engineToday)&&(entry.amountCents??0)>0&&!urgentEvents.some(e=>e.statement?.id===entry.id)){
+      urgentEvents.push({id:entry.id,description:entry.label,date:entry.date,chargeDate:entry.date,amountCents:entry.amountCents!,cardId:entry.cardId,credit:true,estimated:false,statement:entry});
+    }
+  }
+  const eligible=cards.filter(c=>c.cardType==="credit"&&(!c.currency||c.currency===settings.currency));
+
   const firstUrgent = urgentEvents
-    .filter(event => event.credit && activeCards.some(({card}) => card.id === event.cardId))
+    .filter(event => event.credit && eligible.some(card=>card.id===event.cardId)&&event.amountCents>0)
     .map(event => ({ ...event, daysUntil:daysBetween(engineToday,parseIsoDay(event.date)) }))
-    .filter(event => event.daysUntil >= 0 && event.daysUntil <= 5)
+    .filter(event => event.daysUntil <= 5 && (event.daysUntil >=0 || (!!event.statement&&!event.statement.observedOn)))
     .sort((a,b) => a.date.localeCompare(b.date))[0];
-  const urgentCard = activeCards.find(({card}) => card.id === firstUrgent?.cardId)?.card;
+  const urgentCard = eligible.find(card=>card.id===firstUrgent?.cardId);
   const urgentPayment = firstUrgent && urgentCard ? {
     bank:urgentCard.bank,
     cardId:urgentCard.id,
@@ -184,13 +193,14 @@ export function computeDashboardSummary(
       .reduce((sum,event) => sum + event.amountCents,0),
     paymentDate:parseIsoDay(firstUrgent.date),
     daysUntil:firstUrgent.daysUntil,
-    isOverdue:false,
+    isOverdue:firstUrgent.daysUntil<0,
   } : null;
 
   return {
     currency: settings.currency,
     selectedMonth,
     detailedView:settings.detailedView,
+    hasIncomeSchedule:!!settings.incomeSchedule,
     monthLabel: capitalize(format(refDate, "MMMM", { locale: es })),
     currentMonthLabel: capitalize(format(today, "MMMM", { locale: es })),
     nextMonthLabel: capitalize(format(nextRefDate, "MMMM", { locale: es })),
@@ -200,7 +210,7 @@ export function computeDashboardSummary(
     lastDay:getDaysInMonth(refDate),
     activeCards,
     payments:planning.payments,
-    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef,settings.cashFlow?.snapshot?.currency===settings.currency?settings.cashFlow:undefined),
+    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef,settings.cashFlow?.snapshot?.currency===settings.currency?settings.cashFlow:undefined,transactions,settings.currency),
     categoryAverages:computeCategoryAverages(dataForPlanning,engineToday),
     urgentPayment,
     msiTotalDebt: msi.totalDebt,

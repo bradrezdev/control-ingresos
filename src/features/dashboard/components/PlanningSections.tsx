@@ -151,7 +151,7 @@ export function ProjectedBalanceSection({ summary }: { summary: DashboardSummary
       </div>
       <dl className="mt-4 space-y-1.5 border-t border-border-subtle pt-3 text-aux">
         <div className="flex flex-wrap justify-between gap-x-3">
-          <dt className="text-muted">Ingresos previstos</dt>
+          <dt className="text-muted">Ingresos registrados y previstos</dt>
           <dd className="break-all font-semibold tabular-nums">{formatCurrency(balance.incomeCents, currency)}</dd>
         </div>
         <div className="flex flex-wrap justify-between gap-x-3">
@@ -174,6 +174,7 @@ export function ProjectedBalanceSection({ summary }: { summary: DashboardSummary
       {([["primera", balance.firstGapCents], ["segunda", balance.secondGapCents]] as const).map(([half, gap]) =>
         gap > 0 ? <p key={half} className="mt-2 rounded-md bg-warning-bg px-2.5 py-1.5 text-aux font-semibold text-warning">Reserva {formatCurrency(gap, currency)} de otros cobros para la {half} quincena.</p> : null,
       )}
+      {!summary.hasIncomeSchedule && <Link to="/settings#ingresos-y-moneda" className={accentLink}>Configurar ingresos <ArrowUpRight className="size-4" aria-hidden /></Link>}
       <p className="mt-3 text-xs text-muted">Es una previsión de los importes conocidos, no tu saldo bancario.</p>
     </PaperCard>
   );

@@ -7,6 +7,7 @@
  * by `FixedPaymentForm`. Renders a "no cards" empty option when the
  * user has no cards of the requested type.
  */
+import { useLiveSettings } from "@/hooks/useLiveSettings";
 import { useLiveCards } from "@/hooks/useLiveCards";
 import { Select } from "@/components/ui/Select";
 import type { SelectOption } from "@/components/ui/Select";
@@ -21,6 +22,7 @@ export interface CardSelectProps {
   id?: string;
   "aria-label"?: string;
   cardType?: Card["cardType"];
+  allowEmpty?: boolean;
 }
 
 export function CardSelect({
@@ -31,12 +33,13 @@ export function CardSelect({
   invalid,
   id,
   "aria-label": ariaLabel,
-  cardType,
+  cardType, allowEmpty=false,
 }: CardSelectProps): React.JSX.Element {
   const cards = useLiveCards();
+  const settings=useLiveSettings();
 
   const options: SelectOption[] = (cards ?? [])
-    .filter((c) => !cardType || c.cardType === cardType)
+    .filter((c) => (!cardType || c.cardType === cardType)&&(!c.currency||!settings||c.currency===settings.currency))
     .map((c) => ({ value: c.id, label: c.bank }));
 
   const emptyMessage = cardType
@@ -48,11 +51,9 @@ export function CardSelect({
       id={id}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      options={options}
-      placeholder={
-        cards === undefined ? "Cargando…" : options.length === 0 ? emptyMessage : placeholder
-      }
-      disabled={disabled || cards === undefined || options.length === 0}
+      options={allowEmpty?[{value:"",label:"Todas las cuentas"},...options]:options}
+      {...(allowEmpty?{}:{placeholder:cards === undefined ? "Cargando…" : options.length === 0 ? emptyMessage : placeholder})}
+      disabled={disabled || cards === undefined || (!allowEmpty&&options.length === 0)}
       invalid={invalid}
       aria-label={ariaLabel}
     />

@@ -41,6 +41,7 @@ export interface DashboardSummary {
   currency: string;
   selectedMonth: SelectedMonth;
   detailedView?: boolean | undefined;
+  hasIncomeSchedule?: boolean;
   monthLabel: string;
   currentMonthLabel: string;
   nextMonthLabel: string;

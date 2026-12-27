@@ -1,4 +1,6 @@
 import { uuid } from '@/lib/id/uuid';
+import { firstFixedPaymentDate } from '@/engine/fixedPayments';
+import { toIsoDateString } from '@/lib/date/format';
 import { db } from '../database';
 import {
   FixedPaymentSchema,
@@ -28,6 +30,8 @@ export const fixedPaymentsRepo = {
     const fp = parseForWrite({
       ...input,
       id: uuid(),
+      currency:input.currency??(await db.settings.get("singleton"))?.currency??"MXN",
+      startsOn: input.startsOn??toIsoDateString(firstFixedPaymentDate(input.paymentDay)),
       createdAt: now,
       updatedAt: now,
     });

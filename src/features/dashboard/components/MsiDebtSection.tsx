@@ -1,3 +1,4 @@
+import { dateToMonthIso } from "@/lib/date/format";
 import { NavLink } from "react-router";
 import { PaperCard, SectionHeading, TermBar, Amount } from "@/components/ui/design";
 import type { DashboardSummary } from "../types";
@@ -16,7 +17,7 @@ export function MsiDebtSection({ summary }: MsiDebtSectionProps): React.JSX.Elem
         title="Deuda a meses"
         action={
           <NavLink
-            to="/transactions"
+            to={`/cards/msi?month=${dateToMonthIso(summary.refDate)}`}
             className="text-aux font-semibold text-primary min-h-11 inline-flex items-center"
           >
             Ver compras
@@ -32,6 +33,7 @@ export function MsiDebtSection({ summary }: MsiDebtSectionProps): React.JSX.Elem
               {msiActiveCount} compra{msiActiveCount > 1 ? "s" : ""} activa
               {msiActiveCount > 1 ? "s" : ""}
             </span>
+            <p className="text-xs text-muted">Cuotas programadas desde este mes, incluidas las que aún no inician.</p>
           </div>
           <ul className="mt-2">
             {msiGroups.map((group) => (
@@ -50,7 +52,7 @@ export function MsiDebtSection({ summary }: MsiDebtSectionProps): React.JSX.Elem
         <div className="py-10 text-center">
           <p className="text-aux text-muted">Sin compras a meses activas.</p>
           <NavLink
-            to="/transactions"
+            to="/transactions/new"
             className="mt-3 inline-flex h-10 items-center justify-center rounded-pill bg-button px-4 text-sm font-semibold text-hero-text hover:bg-primary-hover"
           >
             Agregar movimiento

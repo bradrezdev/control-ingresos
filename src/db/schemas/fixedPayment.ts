@@ -6,7 +6,8 @@ export type FixedPaymentPeriod = z.infer<typeof FixedPaymentPeriod>;
 export const FixedPaymentSchema = z
   .object({
     id: z.uuid(),
-    amount: z.number().positive(), // centavos enteros (ADR-03)
+    currency: z.string().length(3).optional(),
+    amount: z.int().positive(), // centavos enteros (ADR-03)
     description: z.string().min(1).max(120),
     paymentDay: z.number().int().min(1).max(31),
     period: FixedPaymentPeriod,
@@ -14,6 +15,7 @@ export const FixedPaymentSchema = z
     paymentMethod: z.enum(['cash', 'debit', 'credit', 'transfer']),
     cardId: z.uuid().optional(),
     msiMonths: z.number().int().min(1).max(48).optional(),
+    startsOn: z.iso.date().optional(),
     createdAt: z.iso.datetime(),
     updatedAt: z.iso.datetime(),
   })

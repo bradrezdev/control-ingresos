@@ -1,8 +1,9 @@
 import type { Card, FixedPayment, Transaction } from '@/db/schemas';
 import type { CashFlow, CashFlowEntry, IncomeSchedule } from '@/db/schemas/settings';
+import { getMsiInstallmentAmount } from './msi';
 import { isFixedPaymentDueThisMonth } from './fixedPayments';
 import {
-  computeMsiInstallments, computeNextDeadline, installmentDueDate, daysBetween, isoOf, monthOf, type WalletPayment,
+  computeDueMsiInstallments, computeNextDeadline, installmentDueDate, daysBetween, isoOf, monthOf, type WalletPayment,
   normalizeDescription, parseIsoDay, purchaseDueDate,
 } from './wallet';
 
@@ -85,8 +86,8 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
     };
     let direct: Obligation | undefined;
     if (tx.type === 'expense_msi') {
-      for (const installment of computeMsiInstallments(tx)) {
-        if (monthOf(installment.date) === selected) append(installmentDueDate(card, installment.date), installment.cents,{n:installment.n,of:tx.msiMonths});
+      for (const installment of computeDueMsiInstallments(tx,card)) {
+        if (monthOf(installment.date) === selected) append(installment.date, installment.cents,{n:installment.n,of:tx.msiMonths});
       }
     } else {
       const date = parseIsoDay(tx.date);
@@ -101,31 +102,50 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
   }
   if (!forecasts) return rows;
 
-  // A 90-day payment window + the next cut (up to a month later) means
-  // the original recurring charge can be as far back as four months.
-  for (let offset = -4; offset <= 0; offset++) {
+  // A recurring financed purchase creates a plan on each recurrence.
+  // Look back far enough to include all 48 installments plus a legacy
+  // 90-day payment offset, while ordinary charges need only four months.
+  const longest=Math.max(1,...data.fixedPayments.map(p=>p.msiMonths??1));
+  for (let offset = -(4+longest-1); offset <= 0; offset++) {
     const start = monthStart(month, offset);
     const days = daysBetween(start, monthStart(start, 1));
     for (const payment of data.fixedPayments) {
-      if (isInternal(payment.category) || !isFixedPaymentDueThisMonth(payment,start)) continue;
+      if ((data.currency&&payment.currency&&payment.currency!==data.currency)||isInternal(payment.category) || !isFixedPaymentDueThisMonth(payment,start)) continue;
+      if(offset<-(4+(payment.msiMonths??1)-1))continue;
       const day = Math.min(payment.paymentDay, days);
       const date = shift(start,day - 1);
       const iso = isoOf(date);
-      const created = parseIsoDay(payment.createdAt.slice(0,10));
-      if (monthOf(start) < monthOf(created)) continue;
       const card = payment.cardId ? cards.get(payment.cardId) : undefined;
       const credit = payment.paymentMethod === 'credit';
       const due = credit && card?.cardType === 'credit' ? purchaseDueDate(card,date) : date;
-      if (monthOf(due) !== selected) continue;
+      const term=credit&&card?.cardType==='credit'?(payment.msiMonths??1):1;
+      const selectedInstallments:Array<{date:Date;amount:number;n:number}>=[];
+      if(term===1){
+        if(monthOf(due)===selected)selectedInstallments.push({date:due,amount:payment.amount,n:1});
+      }else{
+        for(let n=1;n<=term;n++){
+          const startDate=monthStart(due,n-1);
+          if(monthOf(startDate)!==selected)continue;
+          const dayOfDue=Math.min(due.getUTCDate(),daysBetween(startDate,monthStart(startDate,1)));
+          const installmentDate=installmentDueDate(card,shift(startDate,dayOfDue-1));
+          selectedInstallments.push({date:installmentDate,amount:getMsiInstallmentAmount(payment.amount,term,n,"spread"),n});
+        }
+      }
+      if(!selectedInstallments.length)continue;
       const key = fixedKey(payment, iso);
       const matches = recorded.get(key);
       if (matches?.length) {
-        // Keep the real movement in the fortnight instead of adding its forecast.
+        // A matching actual transaction, including a financed purchase,
+        // replaces the entire recurring forecast for that purchase date.
         const existing = matches.shift();
         if (existing) existing.fixed = true;
         continue;
       }
-      rows.push({date:isoOf(due),chargeDate:iso,id:payment.id,description:payment.description,amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true});
+      for(const part of selectedInstallments){
+        rows.push({date:isoOf(part.date),chargeDate:iso,id:term===1?payment.id:`${payment.id}:${iso}:${part.n}`,description:payment.description,
+          amountCents:part.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true,
+          ...(term>1?{installment:{n:part.n,of:term}}:{})});
+      }
     }
   }
   return rows;
@@ -197,8 +217,8 @@ export function computeReconciledPayment(data:PlanningData,card:Card,ref:Date):W
       continue;
     }
     const charge={id:`${row.id}:${row.installment?.n??row.chargeDate}`,description:row.description,date:parseIsoDay(row.chargeDate),cents:row.amountCents,...(row.installment?{installment:row.installment}:{})};
-    if(row.installment)payment.installments.push(charge);
-    else if(row.estimated)payment.fixed.push(charge);
+    if(row.estimated)payment.fixed.push(charge);
+    else if(row.installment)payment.installments.push(charge);
     else payment.purchases.push(charge);
   }
   return payment;
@@ -284,13 +304,26 @@ export function generateIncomeEvents(schedule: IncomeSchedule | undefined, refDa
   }));
 }
 
-export function computeProjectedBalance(schedule: IncomeSchedule | undefined, obligations: Obligation[], refDate: Date, flow?:CashFlow) {
-  if (!schedule && !flow?.entries.some(e=>e.kind==="income"&&e.month===monthOf(refDate))) return null;
-  const byDate=new Map(generateIncomeEvents(schedule,refDate).map(e=>[e.date,e]));
+/** Same-day registered deposits replace their expected deposit, rather
+ * than adding the expected money a second time. Other deposits remain
+ * visible separately. Unreceived scheduled amounts remain estimates. */
+export function reconcileIncomeEvents(schedule:IncomeSchedule|undefined,refDate:Date,flow:CashFlow|undefined,transactions:Transaction[]=[],currency?:string) {
+  type IncomeRow={id:string;label:string;date:string;amountCents:number;source:"estimated"|"recorded"|"manual";entry?:CashFlowEntry};
+  const month=monthOf(refDate);
+  const recorded=transactions.filter(tx=>tx.type==="income"&&tx.date.slice(0,7)===month&&(!currency||tx.currency===currency)&&!isInternal(tx.category));
+  const planned=new Map<string,IncomeRow>(generateIncomeEvents(schedule,refDate).map(e=>[e.date,{id:`income:${e.date}`,label:"Ingreso previsto",...e,source:"estimated"}]));
   for(const entry of flow?.entries??[]){
-    if(entry.kind==="income"&&entry.month===monthOf(refDate)&&entry.date&&entry.amountCents!==null) byDate.set(entry.date,{date:entry.date,amountCents:entry.amountCents});
+    if(entry.kind==="income"&&entry.month===month&&entry.date&&entry.amountCents!==null&&(!currency||(entry.currency??flow?.snapshot?.currency??currency)===currency))
+      planned.set(entry.date,{id:`income:${entry.date}`,label:entry.label,date:entry.date,amountCents:entry.amountCents,source:"manual",entry});
   }
-  const incomes=[...byDate.values()];
+  const rows:IncomeRow[]=recorded.map(tx=>({id:`income-tx:${tx.id}`,label:tx.description,date:tx.date,amountCents:tx.amount,source:"recorded"}));
+  rows.push(...[...planned.values()].filter(row=>!recorded.some(tx=>tx.date===row.date)));
+  return rows;
+}
+
+export function computeProjectedBalance(schedule: IncomeSchedule | undefined, obligations: Obligation[], refDate: Date, flow?:CashFlow,transactions?:Transaction[],currency?:string) {
+  const incomes=reconcileIncomeEvents(schedule,refDate,flow,transactions,currency);
+  if(!schedule&&!incomes.length)return null;
   const total = (events: {amountCents:number}[]) => events.reduce((sum,e)=>sum+e.amountCents,0);
   const incomeCents = total(incomes);
   const obligationsCents = total(obligations);

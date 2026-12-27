@@ -131,12 +131,12 @@ export function Transactions(): React.JSX.Element {
     // to re-run this (otherwise pure and stable) computation after a failed
     // attempt. Without the reference the memo would never recompute.
     void retryNonce;
-    if (transactions === undefined || cards === undefined) {
+    if (transactions === undefined || cards === undefined || settings === undefined) {
       return { status: "loading" } as const;
     }
     try {
-      const items = filterTransactions({ transactions, cards, monthIso: currentMonth, filters });
-      const statsValue = computePeriodStats({ transactions, cards, monthIso: currentMonth, filters });
+      const items = filterTransactions({ transactions, cards, monthIso: currentMonth, filters, currency });
+      const statsValue = computePeriodStats({ transactions, cards, monthIso: currentMonth, filters, currency });
       return { status: "ready", items, stats: statsValue } as const;
     } catch (cause: unknown) {
       return {
@@ -147,7 +147,7 @@ export function Transactions(): React.JSX.Element {
             : "No se pudieron calcular los movimientos.",
       } as const;
     }
-  }, [transactions, cards, currentMonth, filters, retryNonce]);
+  }, [transactions, cards, currentMonth, filters, retryNonce, currency, settings]);
 
   const visibleGroups = useMemo(() => {
     if (computed.status !== "ready") return [];
@@ -313,6 +313,7 @@ export function Transactions(): React.JSX.Element {
 
       {filters.advanced.fromDate || filters.advanced.toDate ? <p className="text-sm font-semibold text-muted">Periodo personalizado</p> : <MonthSelector monthIso={currentMonth} onChange={setCurrentMonth} />}
 
+      <p className="text-xs text-muted">Importes en {currency} · gastos de compra, no pagos de tarjetas.</p>
       {computed.status === "ready" ? (
         <PeriodSummary
           stats={computed.stats}

@@ -87,6 +87,13 @@ function ProjectionDetails({ result, currency }: { result: ReadyProjection; curr
         </p>
       </div>
 
+      {result.firstCashProjection?.flow&&<div className="space-y-1 rounded-md bg-surface-inset p-3">
+        <p className="font-semibold">Saldo real proyectado · {result.firstCashProjection.half===1?"1ª":"2ª"} quincena de {formatMonth(result.firstCashProjection.month)}</p>
+        <p className="text-muted">Después de los pagos conocidos: <strong className="text-body">{money(result.firstCashProjection.flow.closingCents)}</strong></p>
+        <p className="text-muted">Saldo mínimo previsto: <strong className="text-body">{money(result.firstCashProjection.flow.minimumCents)}</strong></p>
+        {result.firstCashProjection.flow.unknown+result.firstCashProjection.flow.priorUnknown>0&&<p className="text-warning">Faltan importes por confirmar; el saldo podría ser menor.</p>}
+      </div>}
+      {result.firstCashDeficit?.flow&&<p className="rounded-md bg-danger-bg p-3 text-danger font-semibold">Déficit de efectivo previsto: {money(-result.firstCashDeficit.flow.minimumCents)} en {formatMonth(result.firstCashDeficit.month)}.</p>}
       {firstOverBudget?.budget || firstDeficit?.balance ? (
         <ul className="space-y-1 rounded-md bg-danger-bg p-3 text-aux font-semibold text-danger">
           {firstOverBudget?.budget ? (

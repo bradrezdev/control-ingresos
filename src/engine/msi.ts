@@ -65,16 +65,15 @@ export function getMsiInstallmentAmount(
   amountCents: number,
   months: MsiTenure,
   monthIndex: number,
+  rule: MsiExpense["msiPlanRule"] = "last",
 ): number {
   if (amountCents <= 0 || months <= 0) return 0;
   if (monthIndex < 1 || monthIndex > months) return 0;
   const base = getMsiMonthlyAmount(amountCents, months);
-  if (monthIndex === months) {
-    // Última cuota = monto total - (N-1) × base. Centavos enteros, sin
-    // redondeo adicional.
-    return amountCents - base * (months - 1);
-  }
-  return base;
+  const remainder=amountCents-base*months;
+  if(rule==="first")return base+(monthIndex===1?remainder:0);
+  if(rule==="spread")return base+(monthIndex<=remainder?1:0);
+  return base+(monthIndex===months?remainder:0);
 }
 
 /**
@@ -101,7 +100,7 @@ export function computeMsiSchedule(
     const totalMonths = startMonth + (i - 1);
     const year = startYear + Math.floor(totalMonths / 12);
     const month = (totalMonths % 12) + 1; // 1-12
-    const amount = getMsiInstallmentAmount(transaction.amount, months, i);
+    const amount = getMsiInstallmentAmount(transaction.amount, months, i, transaction.msiPlanRule);
     entries.push({ year, month, amount });
   }
 

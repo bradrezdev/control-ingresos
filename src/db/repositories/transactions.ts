@@ -47,7 +47,7 @@ export const transactionsRepo = {
   },
 
   async create(input: TransactionInput): Promise<Transaction> {
-    const tx = parseForWrite({ ...input, id: uuid() });
+    const tx = parseForWrite({ ...input, ...(input.type==="expense_msi"?{msiPlanRule:input.msiPlanRule??"spread"}:{}),id: uuid() });
     await db.transactions.add(tx);
     return tx;
   },
@@ -55,7 +55,7 @@ export const transactionsRepo = {
   async update(id: string, patch: Partial<Transaction>): Promise<Transaction> {
     const existing = await db.transactions.get(id);
     if (!existing) throw new Error(`Transaction ${id} not found`);
-    const updated = parseForWrite({ ...existing, ...patch, id: existing.id });
+    const updated = parseForWrite({ ...existing, ...patch, ...(existing.type!=="expense_msi"&&patch.type==="expense_msi"?{msiPlanRule:"spread"}:{}),id: existing.id });
     await db.transactions.put(updated);
     return updated;
   },

@@ -15,7 +15,7 @@ export type MsiMonths = z.infer<typeof MsiMonths>;
 
 const BaseTransaction = z.object({
   id: z.uuid(),
-  amount: z.number().positive(),
+  amount: z.int().positive(),
   currency: z.string().length(3),
   description: z.string().min(1).max(120),
   // R-4 (bug 4): date-only storage (YYYY-MM-DD) para evitar el drift por
@@ -35,8 +35,8 @@ export const DirectExpenseSchema = BaseTransaction.extend({
   type: z.literal('expense'),
   paymentMethod: z.enum(['cash', 'debit', 'credit', 'transfer']),
   cardId: z.uuid().optional(),
-}).refine((data) => data.paymentMethod !== 'credit' || data.cardId !== undefined, {
-  message: 'cardId is required when paymentMethod is credit',
+}).refine((data) => (data.paymentMethod !== 'credit' && data.paymentMethod !== 'debit') || data.cardId !== undefined, {
+  message: 'Selecciona una tarjeta de crédito o débito',
   path: ['cardId'],
 });
 
@@ -59,7 +59,7 @@ export const MsiExpenseSchema = BaseTransaction.extend({
    * La suma de las cuotas siempre recupera el importe original.
    */
   msiPlanRule: z.enum(['last', 'first', 'spread']).optional(),
-});
+}).refine(data=>data.msiStartDate>=data.date,{path:['msiStartDate'],message:'La primera cuota no puede ser anterior a la compra'});
 
 export const TransactionSchema = z.discriminatedUnion('type', [
   IncomeSchema,

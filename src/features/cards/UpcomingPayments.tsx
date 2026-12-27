@@ -32,7 +32,7 @@ export function UpcomingPayments({
   return (
     <ul className="flex list-none flex-col p-0" role="list">
       {payments.map((payment) => (
-        <li key={payment.card.id}>
+        <li key={`${payment.card.id}:${payment.due.toISOString()}`}>
           <button
             type="button"
             onClick={() => onOpen(payment)}
@@ -49,7 +49,7 @@ export function UpcomingPayments({
                 {payment.card.bank}
               </b>
               <span className="text-aux text-muted">
-                Vence el {formatDayAndMonth(utcDateToLocal(payment.due))}
+                {payment.daysLeft<0?"Venció el":"Vence el"} {formatDayAndMonth(utcDateToLocal(payment.due))}
               </span>
             </span>
             <span className="flex shrink-0 flex-col items-end gap-1">

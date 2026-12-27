@@ -1,9 +1,9 @@
+import type { Card } from "@/db/schemas/card";
+import { computeDueMsiInstallments } from "./wallet";
 import type { Transaction } from '@/db/schemas/transaction';
 import { MSI_TERM, type MsiTerm } from '@/db/schemas/transaction';
 import {
-  type MsiTenure,
-  getCurrentMsiInstallment,
-  getMsiInstallmentAmount,
+  computeMsiSchedule,
 } from './msi';
 
 export interface MsiTenureSummary {
@@ -13,11 +13,11 @@ export interface MsiTenureSummary {
 
 /**
  * Agrupa las MSI activas por plazo y devuelve, para cada plazo, cuántas MSI
- * están activas este mes y cuánto deben en total (cuota restante × meses que
- * faltan).
+ * tienen cuotas programadas desde este mes y su suma exacta. Incluye compras
+ * registradas cuya primera cuota todavía no vence.
  *
  * `totalDebt` = suma sobre cada MSI activa de
- *   (mesesRestantes × montoMensual)
+ *   (suma de cada cuota pendiente, sin multiplicar un importe redondeado)
  *
  * El monto mensual respeta el invariante del motor: la última cuota absorbe
  * el residuo (getMsiInstallmentAmount en vez del cálculo duplicado anterior).
@@ -33,6 +33,7 @@ export interface MsiTenureSummary {
 export function summarizeMsiByTenure(
   transactions: Transaction[],
   today: Date,
+  cards?:Card[],
 ): Record<MsiTerm, MsiTenureSummary> {
   const result = {} as Record<MsiTerm, MsiTenureSummary>;
   for (const t of MSI_TERM) {
@@ -42,23 +43,19 @@ export function summarizeMsiByTenure(
   for (const tx of transactions) {
     if (tx.type !== 'expense_msi') continue;
     const term = tx.msiMonths as MsiTerm;
-    // Convención counting (ver cabecera de src/engine/msi.ts): cuota 1 = mes
-    // de msiStartDate. El helper decide si la MSI está activa este mes.
-    const currentInstallment = getCurrentMsiInstallment(tx, today);
-    if (currentInstallment === null) continue;
-
-    const remaining = tx.msiMonths - (currentInstallment - 1); // incluye el mes actual
-    const monthly = getMsiInstallmentAmount(
-      tx.amount,
-      tx.msiMonths as MsiTenure,
-      currentInstallment,
-    );
+    const reference=today.getUTCFullYear()*12+today.getUTCMonth();
+    const purchase=new Date(tx.date);
+    if(purchase.getUTCFullYear()*12+purchase.getUTCMonth()>reference)continue;
+    const card=cards?.find(c=>c.id===tx.cardId);
+    const schedule=card?computeDueMsiInstallments(tx,card).map(row=>({year:row.date.getUTCFullYear(),month:row.date.getUTCMonth()+1,amount:row.cents})):computeMsiSchedule(tx,today);
+    const pending=schedule.filter(row=>row.year*12+row.month-1>=reference);
+    if(!pending.length)continue;
     // `term` viene de tx.msiMonths que Zod valida en 1..48; el record fue
     // pre-rellenado con todos esos plazos, así que el bucket existe.
     const bucket = result[term];
     if (!bucket) continue;
     bucket.activeCount += 1;
-    bucket.totalDebt += remaining * monthly;
+    bucket.totalDebt += pending.reduce((sum,row)=>sum+row.amount,0);
   }
 
   return result;

@@ -218,7 +218,7 @@ export function Settings(): React.JSX.Element {
                 {...register("currency")}
                 invalid={!!errors.currency}
               />
-              <p id="currency-help" className="text-xs text-muted">Cambiarla no convierte los movimientos anteriores.</p>
+              <p id="currency-help" className="text-xs text-muted">Las tarjetas, pagos fijos y movimientos conservan su moneda original. Comprueba el importe de tu ingreso si cambias la moneda.</p>
               {errors.currency ? <p role="alert" className="text-xs text-danger">{errors.currency.message}</p> : null}
             </div>
 

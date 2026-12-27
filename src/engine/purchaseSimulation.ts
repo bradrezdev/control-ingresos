@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { IncomeSchedule, Transaction } from "@/db/schemas";
 import { computeMonthlyPlanning, computeProjectedBalance, isInternal, type PlanningData } from "./planning";
-import { computeMsiInstallments, installmentDueDate, isoOf, monthOf, parseIsoDay, purchaseDueDate } from "./wallet";
+import { computeDueMsiInstallments, isoOf, monthOf, parseIsoDay, purchaseDueDate } from "./wallet";
+import { computeCashFlow } from "./cashFlow";
 import { MSI_TERMS } from "./msi";
 
 export interface PurchaseDraft {
@@ -55,12 +56,12 @@ export function simulatePurchase(data: PlanningData, draft: PurchaseDraft, incom
     if (!months || !MSI_TERMS.includes(months)) {
       return { status: "incomplete", hint: "Elige el plazo de la compra a meses." } as const;
     }
-    if (!firstDate || !dateSchema.safeParse(firstDate).success) {
+    if (!firstDate || !dateSchema.safeParse(firstDate).success || firstDate<draft.date) {
       return { status: "incomplete", hint: "Elige una fecha válida para la primera cuota." } as const;
     }
-    candidate = { ...shared, type: "expense_msi", cardId: card.id, paymentMethod: "credit", msiMonths: months, msiStartDate: firstDate };
-    payments = computeMsiInstallments(candidate).map((installment) => ({
-      date: isoOf(installmentDueDate(card, installment.date)),
+    candidate = { ...shared, type: "expense_msi", cardId: card.id, paymentMethod: "credit", msiMonths: months, msiStartDate: firstDate,msiPlanRule:"spread" };
+    payments = computeDueMsiInstallments(candidate,card).map((installment) => ({
+      date: isoOf(installment.date),
       amountCents: installment.cents,
     }));
   } else {
@@ -75,10 +76,14 @@ export function simulatePurchase(data: PlanningData, draft: PurchaseDraft, incom
   const projections = affectedMonths.map((month) => {
     const date = parseIsoDay(`${month}-01`);
     const planning = computeMonthlyPlanning(scenario, date);
+    const halves=data.cashFlow?.snapshot?.currency===data.currency
+      ? ([1,2] as const).map(half=>({half,flow:computeCashFlow(scenario,income,data.cashFlow!,month,half)})).filter(x=>x.flow!==null)
+      : [];
     return {
       month,
+      cash:halves,
       budget: card ? planning.cardBudgets[card.id] ?? null : null,
-      balance: computeProjectedBalance(income, planning.obligations, date, data.cashFlow?.snapshot?.currency===data.currency?data.cashFlow:undefined),
+      balance: computeProjectedBalance(income, planning.obligations, date, data.cashFlow?.snapshot?.currency===data.currency?data.cashFlow:undefined,scenario.transactions,data.currency),
     };
   });
   return {
@@ -90,5 +95,7 @@ export function simulatePurchase(data: PlanningData, draft: PurchaseDraft, incom
     firstOverBudget: projections.find(row => (row.budget?.exceededCents ?? 0) > 0),
     firstDeficit: projections.find(row => (row.balance?.balanceCents ?? 0) < 0),
     firstReserve: projections.find(row => (row.balance?.firstGapCents ?? 0) > 0 || (row.balance?.secondGapCents ?? 0) > 0),
+    firstCashDeficit:projections.flatMap(row=>row.cash.map(x=>({...x,month:row.month}))).find(x=>x.flow!.minimumCents<0),
+    firstCashProjection:projections.flatMap(row=>row.cash.map(x=>({...x,month:row.month}))).find(x=>payments.some(payment=>payment.date.slice(0,7)===x.month&&(Number(payment.date.slice(8))<=15?1:2)===x.half)),
   } as const;
 }

@@ -5,7 +5,7 @@ import { ProgressTrack } from "@/components/ui/design/ProgressTrack";
 import { CategoryAvatar } from "@/components/ui/design/CategoryAvatar";
 import { formatDate } from "@/lib/date/format";
 import { parseISO } from "date-fns";
-import { getMsiMonthlyAmount } from "@/engine/msi";
+import { getMsiInstallmentAmount } from "@/engine/msi";
 import type { Card } from "@/db/schemas/card";
 import type { TransactionListItem } from "./types";
 
@@ -76,7 +76,7 @@ export function TransactionDetail({
         <div className="flex flex-col gap-3 p-4 rounded-md bg-surface-inset">
           <div className="flex items-center justify-between">
             <span className="text-body font-semibold text-ink">Cuota mensual</span>
-            <Amount cents={-getMsiMonthlyAmount(tx.amount, tx.msiMonths)} currency={currency} sign="negative" />
+            <Amount cents={-getMsiInstallmentAmount(tx.amount, tx.msiMonths,installmentIndex,tx.msiPlanRule)} currency={currency} sign="negative" />
           </div>
           <div className="flex items-center justify-between text-aux text-muted">
             <span>Plazo</span>

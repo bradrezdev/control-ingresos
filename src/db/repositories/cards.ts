@@ -1,3 +1,4 @@
+import { uuid } from '@/lib/id/uuid';
 import { db } from '../database';
 import { CardSchema, type Card, type CardInput } from '../schemas/card';
 
@@ -30,7 +31,8 @@ export const cardsRepo = {
     const now = new Date().toISOString();
     const card: Card = {
       ...input,
-      id: crypto.randomUUID(),
+      id: uuid(),
+      currency:input.currency??(await db.settings.get("singleton"))?.currency??"MXN",
       createdAt: now,
       updatedAt: now,
     };

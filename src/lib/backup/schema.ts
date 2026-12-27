@@ -33,6 +33,14 @@ export const BackupDataSchema = z.object({
   cards: z.array(CardSchema),
   fixedPayments: z.array(FixedPaymentSchema),
   settings: SettingsSchema.optional(),
+}).superRefine((data,ctx)=>{
+  for(const key of ["transactions","cards","fixedPayments"] as const){
+    const ids=new Set<string>();
+    data[key].forEach((row,index)=>{
+      if(ids.has(row.id))ctx.addIssue({code:"custom",path:[key,index,"id"],message:"Identificador duplicado en el respaldo"});
+      ids.add(row.id);
+    });
+  }
 });
 
 export const BackupPayloadSchema = z.object({
