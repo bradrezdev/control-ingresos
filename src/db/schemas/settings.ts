@@ -19,11 +19,43 @@ export const IncomeScheduleSchema = z.discriminatedUnion('frequency', [
 
 export type IncomeSchedule = z.infer<typeof IncomeScheduleSchema>;
 
+// Cash-flow data lives with the local settings and travels in JSON backups.
+const periodFields = {
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+  half: z.union([z.literal(1), z.literal(2)]),
+};
+
+export const CashFlowEntrySchema = z.object({
+  id: z.string().min(1).max(180),
+  kind: z.enum(['payment', 'card', 'income']),
+  label: z.string().trim().min(1).max(120),
+  amountCents: z.int().nonnegative().nullable(),
+  ...periodFields,
+  date: z.iso.date().optional(),
+  cardId: z.uuid().optional(),
+}).superRefine((entry, ctx) => {
+  if (entry.date && (entry.date.slice(0,7) !== entry.month ||
+      (Number(entry.date.slice(8)) <= 15 ? 1 : 2) !== entry.half)) {
+    ctx.addIssue({code:'custom', path:['date'], message:'Fecha fuera de la quincena'});
+  }
+  if (entry.kind !== 'payment' && (!entry.date || entry.amountCents === null ||
+      (entry.kind === 'card' && !entry.cardId))) {
+    ctx.addIssue({code:'custom', message:'La confirmación requiere fecha e importe'});
+  }
+});
+export const CashFlowSchema = z.object({
+  snapshot: z.object({ date: z.iso.date(), amountCents: z.int(), currency: z.string().length(3) }).optional(),
+  entries: z.array(CashFlowEntrySchema).default([]),
+});
+export type CashFlowEntry = z.infer<typeof CashFlowEntrySchema>;
+export type CashFlow = z.infer<typeof CashFlowSchema>;
+
 export const SettingsSchema = z.object({
   id: z.literal(SETTINGS_SINGLETON_ID),
   monthlyLimit: z.number().nonnegative(),
   currency: z.string().length(3).default('MXN'),
   incomeSchedule: IncomeScheduleSchema.optional(),
+  cashFlow: CashFlowSchema.optional(),
   updatedAt: z.iso.datetime(),
 });
 

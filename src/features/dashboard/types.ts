@@ -1,4 +1,4 @@
-import type { IncomeSchedule } from "@/db/schemas/settings";
+import type { CashFlow, IncomeSchedule } from "@/db/schemas/settings";
 import type { CardBudgetResult, computeMonthlyPlanning, computeProjectedBalance, computeCategoryAverages } from "@/engine/planning";
 import type { Card, Transaction, FixedPayment } from "@/db/schemas";
 
@@ -66,5 +66,6 @@ export interface DashboardData {
     monthlyLimit: number;
     currency: string;
     incomeSchedule?: IncomeSchedule | undefined;
+    cashFlow?: CashFlow | undefined;
   };
 }
