@@ -35,6 +35,7 @@ export const CashFlowEntrySchema = z.object({
   cardId: z.uuid().optional(),
   // An open cycle is a snapshot, not a finalized statement.
   observedOn: z.iso.date().optional(),
+  includedTransactionIds: z.array(z.uuid()).optional(),
   creditAvailableCents: z.int().nonnegative().optional(),
   currency: z.string().length(3).optional(),
 }).superRefine((entry, ctx) => {
@@ -51,7 +52,7 @@ export const CashFlowEntrySchema = z.object({
   }
 });
 export const CashFlowSchema = z.object({
-  snapshot: z.object({ date: z.iso.date(), amountCents: z.int(), currency: z.string().length(3) }).optional(),
+  snapshot: z.object({ date: z.iso.date(), amountCents: z.int(), currency: z.string().length(3), includedTransactionIds: z.array(z.uuid()).optional() }).optional(),
   entries: z.array(CashFlowEntrySchema).default([]),
 }).superRefine((flow,ctx)=>{
   const ids=new Set<string>(),keys=new Set<string>();

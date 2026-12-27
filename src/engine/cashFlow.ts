@@ -1,6 +1,6 @@
 import type { CashFlow, CashFlowEntry, IncomeSchedule } from '@/db/schemas/settings';
 import { cardStatements, computeMonthlyPlanning, reconcileIncomeEvents, type PlanningData } from './planning';
-import { computeNextDeadline, isoOf, monthOf, normalizeDescription, parseIsoDay } from './wallet';
+import { computeNextDeadline, isoOf, monthOf, parseIsoDay } from './wallet';
 
 export type Half = 1 | 2;
 export type FlowRow = {
@@ -15,6 +15,7 @@ export type FlowRow = {
   undated?: boolean;
   overdue?: boolean;
   balanceCents?: number;
+  transactionId?: string;
 };
 
 export function periodBounds(month: string, half: Half) {
@@ -43,14 +44,19 @@ function monthlyRows(data: PlanningData, schedule: IncomeSchedule | undefined, f
       deadline = computeNextDeadline(card, parseIsoDay(followingDay(date))).due;
     }
   }
-  for (const event of computeMonthlyPlanning({...data,cashFlow:flow},ref,false).obligations) {
+  for (const event of computeMonthlyPlanning({...data,cashFlow:flow},ref).obligations) {
     const card = data.cards.find(c => c.id === event.cardId);
     if (event.credit && card?.cardType === 'credit') {
       const id = `card:${card.id}:${event.date}`;
       const old = cardRows.get(id);
       cardRows.set(id, { id, label:card.bank, date:event.date, amountCents:(old?.amountCents ?? 0)+event.amountCents, kind:'card', source:'estimated', cardId:card.id });
     } else {
-      rows.push({ id:`payment:${event.id}:${event.date}`, label:event.description, date:event.date, amountCents:event.amountCents, kind:'payment', source:event.estimated?'estimated':'recorded' });
+      const entry=event.manualPayment;
+      rows.push({ id:entry?.id ?? `payment:${event.id}:${event.date}`, label:event.description, date:event.date,
+        amountCents:event.estimated && entry?.amountCents===null?null:event.amountCents, kind:'payment',
+        source:event.estimated?(entry?'manual':'estimated'):'recorded',
+        ...(entry?{entry,undated:!entry.date&&event.estimated}:{}),
+        ...(!event.estimated?{transactionId:event.id}:{}) });
     }
   }
   const entries = flow.entries.filter(e => e.month === month);
@@ -63,41 +69,29 @@ function monthlyRows(data: PlanningData, schedule: IncomeSchedule | undefined, f
     }
   }
   rows.push(...cardRows.values());
-  rows.push(...reconcileIncomeEvents(schedule,ref,flow,data.transactions,data.currency).map(row=>({...row,kind:"income" as const})));
-  for (const entry of entries.filter(e => e.kind === 'payment')) {
-    const start = periodBounds(month,entry.half).start;
-    const afterSnapshot = flow.snapshot ? followingDay(flow.snapshot.date) : start;
-    // Undated expenses reserve their amount on the earliest remaining day.
-    const date = entry.date ?? (afterSnapshot.slice(0,7) === month && afterSnapshot > start && afterSnapshot <= periodBounds(month,entry.half).end ? afterSnapshot : start);
-    const exactOverride = rows.findIndex(row=>row.kind === 'payment' && row.id === entry.id);
-    if (exactOverride >= 0) {
-      const original = rows[exactOverride]!;
-      // Once a recurring charge is recorded, prefer the actual movement.
-      if (original.source === 'recorded') rows[exactOverride] = {...original,entry};
-      else rows[exactOverride] = {...original,label:entry.label,date,amountCents:entry.amountCents,source:'manual',entry,undated:!entry.date};
-      continue;
-    }
-    // An override of an automatically generated fixed payment must not
-    // become a new expense if the original record was deleted or changed.
-    if (entry.id.startsWith('payment:')) continue;
-    const existing = rows.findIndex(row => row.kind === 'payment' && !row.entry &&
-      row.amountCents === entry.amountCents && normalizeDescription(row.label) === normalizeDescription(entry.label) &&
-      (entry.date ? row.date === entry.date : row.date >= start && row.date <= periodBounds(month,entry.half).end));
-    if (existing >= 0) {
-      const recorded = rows[existing]!;
-      rows[existing] = {...recorded,entry};
-    } else {
-      rows.push({id:entry.id,label:entry.label,date,amountCents:entry.amountCents,kind:'payment',source:'manual',entry,undated:!entry.date});
-    }
-  }
+  rows.push(...reconcileIncomeEvents(schedule,ref,flow,data.transactions,data.currency).map(row=>({
+    ...row,kind:"income" as const,...(row.source==="recorded"?{transactionId:row.id.slice("income-tx:".length)}:{})
+  })));
   return rows;
+}
+
+const compareRows = (a:FlowRow,b:FlowRow) => a.date.localeCompare(b.date) ||
+  Number(b.kind === 'income') - Number(a.kind === 'income') ||
+  Number(!!a.undated)-Number(!!b.undated) || a.label.localeCompare(b.label,'es');
+
+/** Complete calendar; a starting cash balance is not required to see movements. */
+export function computePaymentCalendar(data:PlanningData,schedule:IncomeSchedule|undefined,flow:CashFlow,month:string,half:Half) {
+  const {start,end}=periodBounds(month,half);
+  return monthlyRows(data,schedule,flow,month).filter(row=>row.date>=start&&row.date<=end).sort(compareRows);
 }
 
 export function computeCashFlow(data: PlanningData, schedule: IncomeSchedule | undefined, flow: CashFlow, month: string, half: Half) {
   const {start,end} = periodBounds(month,half);
   const snapshot = flow.snapshot;
-  const hypotheticalToday=data.transactions.some(tx=>tx.id==="purchase-preview"&&tx.paymentMethod!=="credit"&&tx.date===snapshot?.date);
-  if (!snapshot || (data.currency && snapshot.currency !== data.currency) || snapshot.date > end || (snapshot.date===end&&!hypotheticalToday)) return null;
+  const newOnSnapshot=(row:FlowRow)=>row.date===snapshot?.date && !!row.transactionId &&
+    (row.transactionId==="purchase-preview" || (!!snapshot?.includedTransactionIds && !snapshot.includedTransactionIds.includes(row.transactionId)));
+  const hasNewOnSnapshot=snapshot?.date===end && monthlyRows(data,schedule,flow,month).some(newOnSnapshot);
+  if (!snapshot || (data.currency && snapshot.currency !== data.currency) || snapshot.date > end || (snapshot.date===end&&!hasNewOnSnapshot)) return null;
   const overdue:FlowRow[]=cardStatements({...data,cashFlow:flow}).filter(e=>!e.observedOn&&e.date!<=snapshot.date&&(e.amountCents??0)>0)
     .map(e=>({id:`overdue:${e.id}`,label:e.label,date:followingDay(snapshot.date),amountCents:e.amountCents,kind:"card" as const,source:"manual" as const,entry:e,cardId:e.cardId!,overdue:true}));
 
@@ -109,8 +103,8 @@ export function computeCashFlow(data: PlanningData, schedule: IncomeSchedule | u
   // Carry the balance across months without re-counting anything before the snapshot.
   for (let m = snapshot.date.slice(0,7); m <= month; m = nextMonth(m)) {
     const rows = [...monthlyRows(data,schedule,flow,m),...overdue.filter(row=>row.date.slice(0,7)===m)]
-      .filter(row => (row.date > snapshot.date || (hypotheticalToday&&row.id.startsWith("payment:purchase-preview:")&&row.date===snapshot.date)) && row.date <= end)
-      .sort((a,b) => a.date.localeCompare(b.date) || Number(b.kind === 'income') - Number(a.kind === 'income') || Number(!!a.undated)-Number(!!b.undated) || a.label.localeCompare(b.label,'es'));
+      .filter(row => (row.date > snapshot.date || newOnSnapshot(row)) && row.date <= end)
+      .sort(compareRows);
     for (const row of rows) {
       if (row.date < start) {
         if (row.amountCents === null) priorUnknown++;

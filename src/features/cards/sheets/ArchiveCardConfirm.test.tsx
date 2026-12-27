@@ -24,8 +24,8 @@ describe("ArchiveCardConfirm", () => {
     render(<ArchiveCardConfirm card={card} onClose={vi.fn()} onConfirm={vi.fn()} />);
 
     expect(screen.getByRole("heading", { name: "¿Quitar PLATA?" })).toBeInTheDocument();
-    expect(screen.getByText(/Conservarás sus movimientos/i)).toBeInTheDocument();
-    expect(screen.getByText(/reglas de pagos fijos/i)).toBeInTheDocument();
+    expect(screen.getByText(/Sus deudas, movimientos y pagos fijos se conservarán/i)).toBeInTheDocument();
+    expect(screen.getByText(/seguirán incluidos en los compromisos/i)).toBeInTheDocument();
   });
 
   it('calls onConfirm when "Quitar tarjeta" is clicked', async () => {

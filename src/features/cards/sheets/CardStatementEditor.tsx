@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { Card } from '@/db/schemas';
 import type { CashFlowEntry } from '@/db/schemas/settings';
 import { useLiveSettings } from '@/hooks/useLiveSettings';
-import { settingsRepo } from '@/db/repositories';
+import { settingsRepo, transactionsRepo } from '@/db/repositories';
 import { Sheet } from '@/components/ui/design';
 import { Button, Input } from '@/components/ui';
 import { isoOf, referenceDate, type WalletDeadline } from '@/engine/wallet';
@@ -40,9 +40,10 @@ function StatementForm({card,deadline,existing,currency,close}:{card:Card;deadli
       const flow=latest.cashFlow??{entries:[]};
       const entries=flow.entries.filter(e=>!(e.kind==='card'&&e.cardId===card.id&&e.date===date&&(e.currency??flow.snapshot?.currency??currency)===currency));
       if(!remove){
+        const includedTransactionIds=open?(await transactionsRepo.listForCard(card.id)).filter(tx=>tx.date===observation&&tx.currency===currency&&tx.paymentMethod==="credit").map(tx=>tx.id):undefined;
         const entry:CashFlowEntry={id:existing?.id??`card:${card.id}:${date}`,kind:'card',label:card.bank,amountCents:amountCents!,
           month:date.slice(0,7),half:Number(date.slice(8))<=15?1:2,date,cardId:card.id,currency,
-          ...(open?{observedOn:observation,...(creditAvailableCents===undefined?{}:{creditAvailableCents})}:{})};
+          ...(open?{observedOn:observation,includedTransactionIds,...(creditAvailableCents===undefined?{}:{creditAvailableCents})}:{})};
         entries.push(entry);
       }
       await settingsRepo.update({cashFlow:{...flow,entries}});close();
@@ -50,7 +51,7 @@ function StatementForm({card,deadline,existing,currency,close}:{card:Card;deadli
   }
   return <Sheet open onClose={close} title={open?`Saldo del ciclo de ${card.bank}`:`Confirmar estado de cuenta de ${card.bank}`} description={`Corte ${cut.split('-').reverse().join('/')} · pago ${date.split('-').reverse().join('/')}`}>
     <form onSubmit={e=>void persist(false,e)} className="flex flex-col gap-4">
-      <p className="text-sm text-muted">{open?'Registra el importe ya cargado según tu banco. La app añadirá solo cargos posteriores a la fecha de consulta.':'Indica el importe pendiente del estado de cuenta. Sustituye la estimación del mismo vencimiento; si ya lo pagaste, registra 0.'}</p>
+      <p className="text-sm text-muted">{open?'Registra el importe ya cargado según tu banco. La app añadirá cargos posteriores a la consulta, incluidos nuevos registros de ese día.':'Indica el importe pendiente del estado de cuenta. Sustituye la estimación del mismo vencimiento; si ya lo pagaste, registra 0.'}</p>
       <label className="flex flex-col gap-1.5 text-sm font-semibold">{open?'Gastado en este ciclo':'Importe'}<Input inputMode="decimal" value={amount} onChange={e=>setAmount(e.target.value)} required placeholder="0.00"/></label>
       {open&&<>
         <label className="flex flex-col gap-1.5 text-sm font-semibold">Fecha de consulta<Input type="date" max={today} value={observation} onChange={e=>setObservation(e.target.value)} required/></label>

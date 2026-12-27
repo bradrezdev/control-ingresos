@@ -4,6 +4,7 @@ import {
   type Transaction,
   type TransactionInput,
 } from '../schemas/transaction';
+import { SETTINGS_SINGLETON_ID } from "../schemas/settings";
 import { uuid } from '@/lib/id/uuid';
 import { normalizeToDateString } from '@/lib/date/local';
 
@@ -48,7 +49,31 @@ export const transactionsRepo = {
 
   async create(input: TransactionInput): Promise<Transaction> {
     const tx = parseForWrite({ ...input, ...(input.type==="expense_msi"?{msiPlanRule:input.msiPlanRule??"spread"}:{}),id: uuid() });
-    await db.transactions.add(tx);
+    // An older backup did not record which transactions were included in
+    // its closing balance. Capture the existing same-day IDs before the
+    // first new same-day movement, without changing the reported balance.
+    await db.transaction("rw",db.transactions,db.settings,async()=>{
+      const settings=await db.settings.get(SETTINGS_SINGLETON_ID);
+      const flow=settings?.cashFlow;
+      const snapshot=flow?.snapshot;
+      if(settings&&flow){
+        const captureCash=!!snapshot&&snapshot.date===tx.date&&snapshot.currency===tx.currency&&
+          tx.paymentMethod!=="credit"&&!snapshot.includedTransactionIds;
+        const captureCard=tx.paymentMethod==="credit"&&flow.entries.some(entry=>entry.kind==="card"&&
+          entry.cardId===tx.cardId&&entry.observedOn===tx.date&&!entry.includedTransactionIds&&
+          (entry.currency??snapshot?.currency??settings.currency)===tx.currency);
+        if(captureCash||captureCard){
+          const today=(await db.transactions.toArray()).filter(row=>normalizeToDateString(row.date)===tx.date&&row.currency===tx.currency);
+          const updatedSnapshot=captureCash&&snapshot?{...snapshot,includedTransactionIds:today.filter(row=>row.paymentMethod!=="credit").map(row=>row.id)}:snapshot;
+          const entries=flow.entries.map(entry=>captureCard&&tx.paymentMethod==="credit"&&entry.kind==="card"&&
+            entry.cardId===tx.cardId&&entry.observedOn===tx.date&&!entry.includedTransactionIds&&
+            (entry.currency??snapshot?.currency??settings.currency)===tx.currency
+              ? {...entry,includedTransactionIds:today.filter(row=>row.paymentMethod==="credit"&&row.cardId===tx.cardId).map(row=>row.id)}:entry);
+          await db.settings.put({...settings,cashFlow:{...flow,entries,...(updatedSnapshot?{snapshot:updatedSnapshot}:{})}});
+        }
+      }
+      await db.transactions.add(tx);
+    });
     return tx;
   },
 
