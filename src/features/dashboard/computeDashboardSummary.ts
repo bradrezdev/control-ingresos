@@ -168,7 +168,15 @@ export function computeDashboardSummary(
       : computeMonthlyPlanning(dataForPlanning, referenceDate(nextRefDate)).obligations
     : [];
   const upcomingObligations = [...currentObligations, ...nextObligations];
-  const firstUrgent = upcomingObligations
+  const confirmedCards = settings.cashFlow?.snapshot?.currency === settings.currency
+    ? (settings.cashFlow.entries.filter(entry => entry.kind === "card" && entry.date && entry.cardId && entry.amountCents !== null))
+    : [];
+  const dueOverrides = new Map(confirmedCards.map(entry => [`${entry.cardId}:${entry.date}`,entry.amountCents!]));
+  const urgentEvents = upcomingObligations.filter(event => !dueOverrides.has(`${event.cardId}:${event.date}`));
+  for (const entry of confirmedCards) {
+    if (entry.amountCents! > 0) urgentEvents.push({id:entry.id,description:entry.label,date:entry.date!,amountCents:entry.amountCents!,cardId:entry.cardId,credit:true,estimated:false});
+  }
+  const firstUrgent = urgentEvents
     .filter(event => event.credit && activeCards.some(({card}) => card.id === event.cardId))
     .map(event => ({ ...event, daysUntil:daysBetween(engineToday,parseIsoDay(event.date)) }))
     .filter(event => event.daysUntil >= 0 && event.daysUntil <= 5)
@@ -177,7 +185,7 @@ export function computeDashboardSummary(
   const urgentPayment = firstUrgent && urgentCard ? {
     bank:urgentCard.bank,
     cardId:urgentCard.id,
-    amountCents:upcomingObligations
+    amountCents:urgentEvents
       .filter(event => event.credit && event.cardId === urgentCard.id && event.date === firstUrgent.date)
       .reduce((sum,event) => sum + event.amountCents,0),
     paymentDate:parseIsoDay(firstUrgent.date),

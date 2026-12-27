@@ -24,6 +24,8 @@ export interface CardBudgetResult {
 
 interface Obligation {
   date: string;
+  id: string;
+  description: string;
   amountCents: number;
   cardId?: string | undefined;
   credit: boolean;
@@ -67,7 +69,7 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
     const credit = tx.paymentMethod === 'credit';
     const append = (due: Date, amountCents: number) => {
       if (monthOf(due) !== selected || amountCents === 0) return;
-      const row = {date:isoOf(due), amountCents, cardId:tx.cardId, credit, category:tx.category, estimated:false};
+      const row = {date:isoOf(due), id:tx.id, description:tx.description, amountCents, cardId:tx.cardId, credit, category:tx.category, estimated:false};
       rows.push(row);
       return row;
     };
@@ -113,7 +115,7 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
         if (existing) existing.fixed = true;
         continue;
       }
-      rows.push({date:isoOf(due),amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true});
+      rows.push({date:isoOf(due),id:payment.id,description:payment.description,amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true});
     }
   }
   return rows;

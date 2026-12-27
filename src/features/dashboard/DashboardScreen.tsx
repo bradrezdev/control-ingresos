@@ -6,6 +6,7 @@ import {
   SettingsButton,
   SegmentedControl,
 } from "@/components/ui/design";
+import { CashFlowSection } from "./CashFlowSection";
 import { useDashboardSummary } from "./useDashboardSummary";
 import type { SelectedMonth } from "./types";
 import { DashboardSkeleton } from "./components/DashboardSkeleton";
@@ -16,6 +17,15 @@ import { MsiDebtSection } from "./components/MsiDebtSection";
 import { RecentTransactionsSection } from "./components/RecentTransactionsSection";
 
 export function DashboardScreen(): React.JSX.Element {
+  const [view, setView] = useState<"spending" | "cash">(() => {
+    try { return localStorage.getItem("finance-dashboard-view") === "cash" ? "cash" : "spending"; }
+    catch { return "spending"; }
+  });
+  const changeView = (value: string) => {
+    const next = value === "cash" ? "cash" : "spending";
+    setView(next);
+    try { localStorage.setItem("finance-dashboard-view", next); } catch { /* Optional preference. */ }
+  };
   const [selectedMonth, setSelectedMonth] = useState<SelectedMonth>("current");
   const { summary, isLoading, error, retry } = useDashboardSummary(selectedMonth);
 
@@ -48,6 +58,8 @@ export function DashboardScreen(): React.JSX.Element {
             right={<SettingsButton />}
           />
 
+          <SegmentedControl aria-label="Vista de finanzas" options={[{value:"spending",label:"Gastos"},{value:"cash",label:"Flujo de efectivo"}]} value={view} onChange={changeView} />
+
           <SegmentedControl
             aria-label="Mes del presupuesto"
             options={monthOptions}
@@ -55,6 +67,7 @@ export function DashboardScreen(): React.JSX.Element {
             onChange={(value) => setSelectedMonth(value as SelectedMonth)}
           />
 
+          {view === "cash" ? <CashFlowSection key={selectedMonth} date={summary.refDate} /> : <>
           <CardBudgetsSection summary={summary} />
           <TourInvitation />
           <FortnightSection summary={summary} />
@@ -63,6 +76,7 @@ export function DashboardScreen(): React.JSX.Element {
 
           <RecentTransactionsSection summary={summary} />
           <MsiDebtSection summary={summary} />
+          </>}
         </div>
       )}
     </PageContainer>
