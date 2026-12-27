@@ -29,7 +29,7 @@ import { Link } from "react-router";
 import { parseISO } from "date-fns";
 import { Chip, PaperCard, SegmentedControl } from "@/components/ui/design";
 import { AmountInput } from "@/components/form/AmountInput";
-import { isInternal, NON_CONSUMPTION_CATEGORIES } from "@/engine/planning";
+import { isInternal, NON_CONSUMPTION_CATEGORIES, plannedIncomeEvents } from "@/engine/planning";
 import { isoOf, parseIsoDay, purchaseDueDate } from "@/engine/wallet";
 import { getMsiMonthlyAmount, MSI_TERMS } from "@/engine/msi";
 import { formatDayAndMonth, toIsoDateString } from "@/lib/date/format";
@@ -37,6 +37,7 @@ import { formatCurrency } from "@/lib/money/format";
 import { cn } from "@/lib/cn";
 import { PurchaseSimulation, type PurchaseSimulationContext } from "./PurchaseSimulation";
 import type { Card } from "@/db/schemas/card";
+import type { CashFlow, IncomeSchedule } from "@/db/schemas/settings";
 import type { MsiTerm, Transaction } from "@/db/schemas/transaction";
 
 /** Domain term range (engine `MSI_TERMS`: 1–48). The quick grid is only presentation (L8). */
@@ -60,10 +61,20 @@ const transactionFormFields = z.object({
   cardId: z.string().optional(),
   msiMonths: z.number().optional(),
   msiStartDate: z.string().optional(),
+  incomeOccurrence: z.union([z.iso.date(), z.literal("extra"), z.literal("legacy"), z.literal("choose")]).optional(),
 });
 
-function transactionFormSchema(cards: readonly Card[], currentCardId?: string) {
+function availableIncomeOccurrences(date:string|undefined,schedule:IncomeSchedule|undefined,flow:CashFlow|undefined,currency:string) {
+  if(!dateField.safeParse(date).success)return [];
+  const actual=parseIsoDay(date!);
+  return [-1,0,1].flatMap(offset=>plannedIncomeEvents(schedule,
+    new Date(Date.UTC(actual.getUTCFullYear(),actual.getUTCMonth()+offset,1)),flow,currency));
+}
+
+function transactionFormSchema(cards: readonly Card[], currentCardId: string|undefined, schedule:IncomeSchedule|undefined, flow:CashFlow|undefined, currency:string) {
   return transactionFormFields.superRefine((values, ctx) => {
+    if(values.type==="income"&&values.incomeOccurrence==="choose"&&availableIncomeOccurrences(values.date,schedule,flow,currency).length)
+      ctx.addIssue({code:"custom",path:["incomeOccurrence"],message:"Indica si corresponde a un cobro previsto o es adicional"});
     if (values.type === "expense_msi") {
       if (values.msiMonths === undefined) {
         ctx.addIssue({ code: "custom", path: ["msiMonths"], message: "Elige un plazo" });
@@ -148,6 +159,7 @@ export interface TransactionFormValues_Output {
   cardId: string | undefined;
   msiMonths: MsiTerm | undefined;
   msiStartDate: string | undefined;
+  incomeOccurrence?: string | null | undefined;
 }
 
 export interface TransactionFormProps {
@@ -160,6 +172,8 @@ export interface TransactionFormProps {
   onSubmit: (values: TransactionFormValues_Output) => Promise<void> | void;
   onCancel?: () => void;
   simulation?: PurchaseSimulationContext | undefined;
+  incomeSchedule?: IncomeSchedule | undefined;
+  cashFlow?: CashFlow | undefined;
 }
 
 const fieldInputClass =
@@ -174,11 +188,13 @@ export function TransactionForm({
   onSubmit,
   onCancel,
   simulation,
+  incomeSchedule,
+  cashFlow,
 }: TransactionFormProps): React.JSX.Element {
   const isEdit = !!transaction;
   const currentCardId = transaction && "cardId" in transaction ? transaction.cardId : undefined;
   const availableCards = cards.filter((card) => (!card.currency||card.currency===currency)&&!card.archived || card.id === currentCardId);
-  const schema = transactionFormSchema(availableCards, currentCardId);
+  const schema = transactionFormSchema(availableCards, currentCardId,incomeSchedule,cashFlow,currency);
 
   const uid = useId();
   const amountInputId = `tx-amount-${uid}`;
@@ -228,6 +244,13 @@ export function TransactionForm({
   const watchedMsiStartDate = watch("msiStartDate");
   const watchedCategory = watch("category");
   const watchedDescription = watch("description");
+  const watchedOccurrence = watch("incomeOccurrence") ?? "choose";
+  const plannedDates = availableIncomeOccurrences(watchedDate,incomeSchedule,cashFlow,currency);
+  const occurrenceOptions=plannedDates.map(row=>({value:row.date,label:`${row.date.split("-").reverse().join("/")} · ${formatCurrency(row.amountCents,currency)}`}));
+  // Preserve a previously selected occurrence when the recurring schedule
+  // changes, rather than quietly relinking a historical transaction.
+  if(watchedOccurrence!=="extra"&&watchedOccurrence!=="legacy"&&watchedOccurrence!=="choose"&&!occurrenceOptions.some(row=>row.value===watchedOccurrence))
+    occurrenceOptions.push({value:watchedOccurrence,label:`${watchedOccurrence.split("-").reverse().join("/")} · Cobro vinculado`});
 
   const showInternalCategories = watchedType === "expense" && watchedMethod === "transfer";
   const categories = showInternalCategories
@@ -263,6 +286,7 @@ export function TransactionForm({
     cardId: watchedCardId,
     msiMonths: watchedMsiMonths,
     msiStartDate: watchedMsiStartDate,
+    incomeOccurrence: watchedOccurrence,
   });
   const issue = previewValidation.success ? null : previewValidation.error.issues[0]?.message ?? "Revisa los datos del movimiento";
   const formInvalid = issue !== null;
@@ -337,6 +361,7 @@ export function TransactionForm({
         cardId: values.cardId || undefined,
         msiMonths: values.type === "expense_msi" ? values.msiMonths : undefined,
         msiStartDate: values.type === "expense_msi" ? values.msiStartDate : undefined,
+        ...(values.type==="income"?{incomeOccurrence:values.incomeOccurrence==="legacy"?undefined:values.incomeOccurrence==="extra"||values.incomeOccurrence==="choose"||!values.incomeOccurrence?null:values.incomeOccurrence}:{}),
       });
     } catch {
       setSaveError("No se pudo guardar el movimiento en este dispositivo. Tus datos siguen en el formulario.");
@@ -399,6 +424,19 @@ export function TransactionForm({
             {...register("description")}
           />
         </div>
+
+        {watchedType==="income"&&(occurrenceOptions.length>0||watchedOccurrence==="legacy")&&(
+          <div className="flex flex-col">
+            <label className={legendClass} htmlFor={`income-occurrence-${uid}`}>Tipo de ingreso</label>
+            <select id={`income-occurrence-${uid}`} className={fieldInputClass} {...register("incomeOccurrence")}>
+              <option value="choose" disabled>Selecciona el tipo de ingreso</option>
+              {watchedOccurrence==="legacy"&&<option value="legacy">Sin clasificar (registro anterior)</option>}
+              <option value="extra">Ingreso adicional</option>
+              {occurrenceOptions.map(option=><option key={option.value} value={option.value}>Cobro previsto: {option.label}</option>)}
+            </select>
+            <p className="mt-2 text-xs text-muted">Vincula tu sueldo o ingreso recurrente al cobro previsto para no sumarlo dos veces. Los demás ingresos se suman por separado.</p>
+          </div>
+        )}
 
         {isMsi ? (
           <fieldset className="flex flex-col">
@@ -629,6 +667,7 @@ function defaultsFor(tx: Transaction | undefined): TransactionFormValues {
       cardId: "",
       msiMonths: undefined,
       msiStartDate: toIsoDateString(new Date()),
+      incomeOccurrence: "choose",
     };
   }
   return {
@@ -640,6 +679,7 @@ function defaultsFor(tx: Transaction | undefined): TransactionFormValues {
     category: tx.category ?? "",
     paymentMethod: tx.paymentMethod,
     cardId: "cardId" in tx ? tx.cardId ?? "" : "",
+    incomeOccurrence: tx.type==="income"?(tx.incomeOccurrence===undefined?"legacy":tx.incomeOccurrence??"extra"):"choose",
     msiMonths: tx.type === "expense_msi" ? tx.msiMonths : undefined,
     msiStartDate:
       tx.type === "expense_msi"

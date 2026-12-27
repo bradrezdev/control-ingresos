@@ -1,4 +1,4 @@
-import type { Card, FixedPayment, Transaction } from '@/db/schemas';
+import type { Card, FixedPayment, Transaction, Income } from '@/db/schemas';
 import type { CashFlow, CashFlowEntry, IncomeSchedule } from '@/db/schemas/settings';
 import { getMsiInstallmentAmount } from './msi';
 import { isFixedPaymentDueThisMonth } from './fixedPayments';
@@ -325,20 +325,35 @@ export function generateIncomeEvents(schedule: IncomeSchedule | undefined, refDa
   }));
 }
 
-/** Same-day registered deposits replace their expected deposit, rather
- * than adding the expected money a second time. Other deposits remain
- * visible separately. Unreceived scheduled amounts remain estimates. */
-export function reconcileIncomeEvents(schedule:IncomeSchedule|undefined,refDate:Date,flow:CashFlow|undefined,transactions:Transaction[]=[],currency?:string) {
-  type IncomeRow={id:string;label:string;date:string;amountCents:number;source:"estimated"|"recorded"|"manual";entry?:CashFlowEntry};
+type IncomeRow={id:string;label:string;date:string;amountCents:number;source:"estimated"|"recorded"|"manual";entry?:CashFlowEntry};
+
+/** The form and the two dashboard views use the same expected occurrences. */
+export function plannedIncomeEvents(schedule:IncomeSchedule|undefined,refDate:Date,flow:CashFlow|undefined,currency?:string) {
   const month=monthOf(refDate);
-  const recorded=transactions.filter(tx=>tx.type==="income"&&tx.date.slice(0,7)===month&&(!currency||tx.currency===currency)&&!isInternal(tx.category));
   const planned=new Map<string,IncomeRow>(generateIncomeEvents(schedule,refDate).map(e=>[e.date,{id:`income:${e.date}`,label:"Ingreso previsto",...e,source:"estimated"}]));
   for(const entry of flow?.entries??[]){
     if(entry.kind==="income"&&entry.month===month&&entry.date&&entry.amountCents!==null&&(!currency||(entry.currency??flow?.snapshot?.currency??currency)===currency))
       planned.set(entry.date,{id:`income:${entry.date}`,label:entry.label,date:entry.date,amountCents:entry.amountCents,source:"manual",entry});
   }
-  const rows:IncomeRow[]=recorded.map(tx=>({id:`income-tx:${tx.id}`,label:tx.description,date:tx.date,amountCents:tx.amount,source:"recorded"}));
-  rows.push(...[...planned.values()].filter(row=>!recorded.some(tx=>tx.date===row.date)));
+  return [...planned.values()].sort((a,b)=>a.date.localeCompare(b.date));
+}
+
+const legacyRecurringLabels=new Set(["nomina","sueldo","salario","quincena","ingreso recurrente","pago de nomina"]);
+
+/** Only an explicitly linked deposit settles a forecast. For older backups,
+ * recognizable salary labels on the expected date retain their behavior;
+ * an unrelated deposit (even on payday or for the same amount) never does.
+ * Actual money always stays on its real date, even when paid early or late. */
+export function reconcileIncomeEvents(schedule:IncomeSchedule|undefined,refDate:Date,flow:CashFlow|undefined,transactions:Transaction[]=[],currency?:string) {
+  const month=monthOf(refDate);
+  const recorded=transactions.filter((tx):tx is Income=>tx.type==="income"&&(!currency||tx.currency===currency)&&!isInternal(tx.category));
+  const settled=new Set(recorded.flatMap(tx=>{
+    if(tx.incomeOccurrence!==undefined)return tx.incomeOccurrence?[tx.incomeOccurrence]:[];
+    return [tx.description,tx.category??""].some(label=>legacyRecurringLabels.has(normal(label)))?[tx.date]:[];
+  }));
+  const rows:IncomeRow[]=recorded.filter(tx=>tx.date.slice(0,7)===month)
+    .map(tx=>({id:`income-tx:${tx.id}`,label:tx.description,date:tx.date,amountCents:tx.amount,source:"recorded"}));
+  rows.push(...plannedIncomeEvents(schedule,refDate,flow,currency).filter(row=>!settled.has(row.date)));
   return rows;
 }
 
