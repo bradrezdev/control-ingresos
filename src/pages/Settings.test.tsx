@@ -84,4 +84,16 @@ describe("Settings (redesign T8)", () => {
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
     await waitFor(async () => expect((await settingsRepo.get())?.incomeSchedule).toBeUndefined());
   });
+  it("persists the detailed-view switch independently of the income form",async()=>{
+    renderAt();
+    const user=userEvent.setup();
+    const toggle=await screen.findByRole("switch",{name:"Vista con más detalles"});
+    expect(toggle).toHaveAttribute("aria-checked","false");
+    await user.click(toggle);
+    await waitFor(()=>expect(toggle).toHaveAttribute("aria-checked","true"));
+    expect(await settingsRepo.get()).toMatchObject({detailedView:true,monthlyLimit:250_000,currency:"MXN"});
+    await user.click(toggle);
+    await waitFor(()=>expect(toggle).toHaveAttribute("aria-checked","false"));
+  });
+
 });

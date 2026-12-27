@@ -42,7 +42,7 @@ function monthlyRows(data: PlanningData, schedule: IncomeSchedule | undefined, f
       deadline = computeNextDeadline(card, parseIsoDay(followingDay(date))).due;
     }
   }
-  for (const event of computeMonthlyPlanning(data,ref).obligations) {
+  for (const event of computeMonthlyPlanning({...data,cashFlow:flow},ref,false).obligations) {
     const card = data.cards.find(c => c.id === event.cardId);
     if (event.credit && card?.cardType === 'credit') {
       const id = `card:${card.id}:${event.date}`;
@@ -53,9 +53,13 @@ function monthlyRows(data: PlanningData, schedule: IncomeSchedule | undefined, f
     }
   }
   const entries = flow.entries.filter(e => e.month === month);
-  for (const entry of entries.filter(e => e.kind === 'card' && e.date && e.cardId)) {
-    const id = `card:${entry.cardId}:${entry.date}`;
-    cardRows.set(id, {id,label:entry.label,date:entry.date!,amountCents:entry.amountCents,kind:'card',source:'manual',entry,cardId:entry.cardId!});
+  for (const row of cardRows.values()) {
+    const entry = entries.find(e=>e.kind==='card'&&e.cardId===row.cardId&&e.date===row.date &&
+      (!data.currency || (e.currency??flow.snapshot?.currency??data.currency)===data.currency));
+    if (entry) {
+      row.entry=entry;
+      row.source=entry.observedOn?'estimated':'manual';
+    }
   }
   rows.push(...cardRows.values());
   const actualIncomes = data.transactions.filter(tx => tx.type === 'income' && tx.date.slice(0,7) === month && !isInternal(tx.category) && (!data.currency || tx.currency === data.currency));

@@ -120,6 +120,10 @@ export function PaymentDetailSheet({
           Desglose del pago
         </h2>
 
+        {payment.statement && <div className="rounded-md bg-surface-inset p-3">
+          <KeyValue label={payment.statement.observedOn?"Saldo registrado":"Estado de cuenta confirmado"} value={formatCurrency(payment.statement.amountCents,currency)}/>
+          {payment.statement.observedOn&&<p className="text-xs text-muted">Al {payment.statement.observedOn.split("-").reverse().join("/")} · los cargos posteriores se muestran abajo.</p>}
+        </div>}
         <PaymentGroup
           title="Compras a meses"
           charges={payment.installments}

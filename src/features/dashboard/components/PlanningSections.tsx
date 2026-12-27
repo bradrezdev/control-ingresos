@@ -46,7 +46,7 @@ export function CardBudgetsSection({ summary }: { summary: DashboardSummary }) {
             ) : null}
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-3 px-4 pb-3 pt-4 sm:px-5">
-            <CardBudget budget={budget} currency={summary.currency} spendingLabel={credit ? "Comprometido" : "Gastado"} />
+            <CardBudget budget={budget} currency={summary.currency} spendingLabel={credit ? budget.confirmed?"Pago confirmado":"Registrado en el ciclo" : "Gastado"} />
             {noBudget ? (
               <Link className={accentLink} to={`/cards?sheet=edit&id=${encodeURIComponent(card.id)}`} aria-label={`Configurar presupuesto de ${card.bank}`}>
                 Configurar presupuesto
@@ -55,6 +55,7 @@ export function CardBudgetsSection({ summary }: { summary: DashboardSummary }) {
             {cutDate && paymentDate ? (
               <div className="mt-auto border-t border-border-subtle pt-2.5">
                 <CardDates cut={cutDate} due={paymentDate} short />
+                <Link to={`/cards?sheet=reconcile&id=${encodeURIComponent(card.id)}&due=${paymentDate.toISOString().slice(0,10)}`} className={accentLink}>Conciliar saldo</Link>
               </div>
             ) : null}
           </div>
@@ -66,7 +67,7 @@ export function CardBudgetsSection({ summary }: { summary: DashboardSummary }) {
   return (
     <section className="min-w-0">
       <SectionHeading title="Mis tarjetas" />
-      <p className="mb-2 mt-1 text-aux text-muted">Presupuesto personal · {summary.monthLabel}</p>
+      <p className="mb-2 mt-1 text-aux text-muted">{summary.selectedMonth === "current" ? "Próximo vencimiento de cada tarjeta" : "Vencimiento siguiente de cada tarjeta"}</p>
       {items.length > 0 ? (
         <CardCarousel label="Presupuestos de tarjetas" variant="preview" items={items} />
       ) : (
@@ -107,6 +108,7 @@ export function FortnightSection({ summary }: { summary: DashboardSummary }) {
           <dd className="break-all text-sm font-bold tabular-nums text-ink">{formatCurrency(payments.totalCents, currency)}</dd>
         </div>
       </dl>
+      {payments.pendingAmounts ? <p className="mt-2 rounded-md bg-warning-bg px-3 py-2 text-aux text-warning">Faltan {payments.pendingAmounts} importes por confirmar; no están incluidos en el total.</p>:null}
     </PaperCard>
   );
 }
@@ -172,7 +174,7 @@ export function ProjectedBalanceSection({ summary }: { summary: DashboardSummary
       {([["primera", balance.firstGapCents], ["segunda", balance.secondGapCents]] as const).map(([half, gap]) =>
         gap > 0 ? <p key={half} className="mt-2 rounded-md bg-warning-bg px-2.5 py-1.5 text-aux font-semibold text-warning">Reserva {formatCurrency(gap, currency)} de otros cobros para la {half} quincena.</p> : null,
       )}
-      <p className="mt-3 text-xs text-muted">Es una previsión, no tu saldo bancario.</p>
+      <p className="mt-3 text-xs text-muted">Es una previsión de los importes conocidos, no tu saldo bancario.</p>
     </PaperCard>
   );
 }

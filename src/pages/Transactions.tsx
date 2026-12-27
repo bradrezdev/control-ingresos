@@ -311,7 +311,7 @@ export function Transactions(): React.JSX.Element {
         />
       ) : null}
 
-      <MonthSelector monthIso={currentMonth} onChange={setCurrentMonth} />
+      {filters.advanced.fromDate || filters.advanced.toDate ? <p className="text-sm font-semibold text-muted">Periodo personalizado</p> : <MonthSelector monthIso={currentMonth} onChange={setCurrentMonth} />}
 
       {computed.status === "ready" ? (
         <PeriodSummary

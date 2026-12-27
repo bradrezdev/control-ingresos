@@ -24,7 +24,7 @@ export function CardBudget({
       ) : (
         <>
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="text-aux text-muted">Disponible para gastar</span>
+            <span className="text-aux text-muted">Margen del presupuesto</span>
             <strong className="break-words text-[clamp(1.6rem,6vw,2.15rem)] font-extrabold leading-none tracking-tight tabular-nums text-ink">
               {money(budget.availableCents ?? 0)}
             </strong>
@@ -52,13 +52,17 @@ export function CardBudget({
             <dd className="break-all font-semibold tabular-nums text-ink">{money(budget.limitCents)}</dd>
           </div>
         ) : null}
+        {budget.confirmed ? <p className="font-medium text-positive">Estado de cuenta confirmado</p> : budget.observedOn ? <p>Importe registrado al {budget.observedOn.split("-").reverse().join("/")}</p> : null}
         {budget.estimatedCents ? (
           <div className="flex flex-wrap justify-between gap-x-2 gap-y-0.5">
-            <dt>Incluye fijos previstos</dt>
+            <dt>{budget.projectedCents!==undefined?"Cargos previstos adicionales":"Incluye fijos previstos"}</dt>
             <dd className="break-all font-semibold tabular-nums text-ink">{money(budget.estimatedCents)}</dd>
           </div>
         ) : null}
+        {budget.projectedCents!==undefined && budget.estimatedCents ? <div className="flex justify-between gap-2"><dt>Pago total estimado</dt><dd className="font-semibold text-ink tabular-nums">{money(budget.projectedCents)}</dd></div>:null}
+        {budget.creditAvailableCents!==undefined && <div className="mt-2 border-t border-border-subtle pt-2"><div className="flex justify-between gap-2"><dt>Crédito disponible informado</dt><dd className="font-semibold text-ink tabular-nums">{money(budget.creditAvailableCents)}</dd></div><p className="mt-1">Al {budget.creditObservedOn?.split("-").reverse().join("/")}</p></div>}
       </dl>
+      {budget.projectedCents!==undefined&&budget.limitCents!==null&&budget.projectedCents>budget.limitCents&&budget.exceededCents===0 ? <p className="text-xs font-semibold text-warning">Con los cargos previstos superarías el tope por {money(budget.projectedCents-budget.limitCents)}.</p>:null}
       {budget.exceededCents > 0 ? (
         <p className="text-xs font-semibold text-danger">
           Tope rebasado por {money(budget.exceededCents)}

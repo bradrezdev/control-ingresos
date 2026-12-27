@@ -78,7 +78,7 @@ export function simulatePurchase(data: PlanningData, draft: PurchaseDraft, incom
     return {
       month,
       budget: card ? planning.cardBudgets[card.id] ?? null : null,
-      balance: computeProjectedBalance(income, planning.obligations, date),
+      balance: computeProjectedBalance(income, planning.obligations, date, data.cashFlow?.snapshot?.currency===data.currency?data.cashFlow:undefined),
     };
   });
   return {

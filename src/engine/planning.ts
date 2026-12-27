@@ -1,8 +1,8 @@
 import type { Card, FixedPayment, Transaction } from '@/db/schemas';
-import type { IncomeSchedule } from '@/db/schemas/settings';
+import type { CashFlow, CashFlowEntry, IncomeSchedule } from '@/db/schemas/settings';
 import { isFixedPaymentDueThisMonth } from './fixedPayments';
 import {
-  computeMsiInstallments, installmentDueDate, daysBetween, isoOf, monthOf,
+  computeMsiInstallments, computeNextDeadline, installmentDueDate, daysBetween, isoOf, monthOf, type WalletPayment,
   normalizeDescription, parseIsoDay, purchaseDueDate,
 } from './wallet';
 
@@ -11,6 +11,7 @@ export interface PlanningData {
   transactions: Transaction[];
   fixedPayments: FixedPayment[];
   currency?: string;
+  cashFlow?: CashFlow | undefined;
 }
 
 export interface CardBudgetResult {
@@ -20,10 +21,16 @@ export interface CardBudgetResult {
   exceededCents: number;
   percent: number | null;
   estimatedCents?: number;
+  projectedCents?: number;
+  confirmed?: boolean;
+  observedOn?: string;
+  creditAvailableCents?: number;
+  creditObservedOn?: string;
 }
 
-interface Obligation {
+export interface Obligation {
   date: string;
+  chargeDate: string;
   id: string;
   description: string;
   amountCents: number;
@@ -32,6 +39,9 @@ interface Obligation {
   category?: string | undefined;
   estimated: boolean;
   fixed?: true;
+  statement?: CashFlowEntry;
+  manualPayment?: CashFlowEntry;
+  installment?: {n:number;of:number};
 }
 
 const dayMs = 86_400_000;
@@ -67,16 +77,16 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
     if (tx.type === 'income' || isInternal(tx.category) || (data.currency && tx.currency !== data.currency)) continue;
     const card = tx.cardId ? cards.get(tx.cardId) : undefined;
     const credit = tx.paymentMethod === 'credit';
-    const append = (due: Date, amountCents: number) => {
+    const append = (due: Date, amountCents: number, installment?:{n:number;of:number}) => {
       if (monthOf(due) !== selected || amountCents === 0) return;
-      const row = {date:isoOf(due), id:tx.id, description:tx.description, amountCents, cardId:tx.cardId, credit, category:tx.category, estimated:false};
+      const row = {date:isoOf(due), chargeDate:tx.date, id:tx.id, description:tx.description, amountCents, cardId:tx.cardId, credit, category:tx.category, estimated:false,...(installment?{installment}:{})};
       rows.push(row);
       return row;
     };
     let direct: Obligation | undefined;
     if (tx.type === 'expense_msi') {
       for (const installment of computeMsiInstallments(tx)) {
-        if (monthOf(installment.date) === selected) append(installmentDueDate(card, installment.date), installment.cents);
+        if (monthOf(installment.date) === selected) append(installmentDueDate(card, installment.date), installment.cents,{n:installment.n,of:tx.msiMonths});
       }
     } else {
       const date = parseIsoDay(tx.date);
@@ -115,22 +125,121 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
         if (existing) existing.fixed = true;
         continue;
       }
-      rows.push({date:isoOf(due),id:payment.id,description:payment.description,amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true});
+      rows.push({date:isoOf(due),chargeDate:iso,id:payment.id,description:payment.description,amountCents:payment.amount,cardId:payment.cardId,credit,category:payment.category,estimated:true,fixed:true});
     }
   }
   return rows;
+}
+
+/** A statement is keyed by card + due date, regardless of dashboard month. */
+export function cardStatements(data: PlanningData) {
+  const entries = data.cashFlow?.entries ?? [];
+  const keyed = new Map<string,CashFlowEntry>();
+  for (const entry of entries) {
+    if (entry.kind !== 'card' || !entry.cardId || !entry.date || entry.amountCents === null) continue;
+    if (data.currency && (entry.currency ?? data.cashFlow?.snapshot?.currency ?? data.currency) !== data.currency) continue;
+    keyed.set(`${entry.cardId}:${entry.date}`,entry);
+  }
+  return [...keyed.values()];
+}
+
+function reconcileObligations(data:PlanningData, ref:Date, rows:Obligation[]) {
+  const selected=monthOf(ref);
+  const statements=cardStatements(data).filter(e=>e.month===selected);
+  const byKey=new Map(statements.map(e=>[`${e.cardId}:${e.date}`,e]));
+  const result=rows.filter(row=>{
+    if (!row.credit || !row.cardId) return true;
+    const entry=byKey.get(`${row.cardId}:${row.date}`);
+    // Closed statement wins completely. Open snapshot covers already
+    // observed charges only, leaving new purchases and future recurring charges.
+    return !entry || (!!entry.observedOn && (row.chargeDate > entry.observedOn || row.id==="purchase-preview"));
+  });
+  for (const entry of statements) {
+    if (!data.cards.some(card=>card.id===entry.cardId && card.cardType==='credit')) continue;
+    result.push({id:entry.id,description:entry.label,date:entry.date!,chargeDate:entry.observedOn??entry.date!,
+      amountCents:entry.amountCents!,cardId:entry.cardId,credit:true,estimated:false,statement:entry});
+  }
+  return result;
+}
+
+export function computeCreditCycleBudget(data:PlanningData,card:Card,due:Date,today:Date):CardBudgetResult {
+  const date=isoOf(due), now=isoOf(today);
+  const obligations=computeMonthlyPlanning(data,due).obligations.filter(row=>row.credit&&row.cardId===card.id&&row.date===date);
+  const statement=obligations.find(row=>row.statement)?.statement;
+  const projectedCents=obligations.reduce((sum,row)=>sum+row.amountCents,0);
+  const spentCents=obligations.filter(row=>!!row.statement||(!row.estimated && row.chargeDate<=now)).reduce((sum,row)=>sum+row.amountCents,0);
+  const limitCents=card.monthlySpendingLimit??null;
+  const lastCredit=cardStatements(data).filter(e=>e.cardId===card.id&&e.creditAvailableCents!==undefined&&e.observedOn&&e.observedOn<=now)
+    .sort((a,b)=>b.observedOn!.localeCompare(a.observedOn!))[0];
+  const result:CardBudgetResult={spentCents, projectedCents, estimatedCents:projectedCents-spentCents,limitCents,
+    availableCents:limitCents===null?null:Math.max(0,limitCents-spentCents),
+    exceededCents:limitCents===null?0:Math.max(0,spentCents-limitCents),
+    percent:limitCents!==null&&limitCents>0?spentCents/limitCents*100:null,
+    confirmed:!!statement&&!statement.observedOn,
+  };
+  if(statement?.observedOn) result.observedOn=statement.observedOn;
+  if(lastCredit?.creditAvailableCents!==undefined && lastCredit.observedOn) {
+    result.creditAvailableCents=lastCredit.creditAvailableCents;
+    result.creditObservedOn=lastCredit.observedOn;
+  }
+  return result;
+}
+
+/** Payment details use the same obligations as the dashboard and cash flow. */
+export function computeReconciledPayment(data:PlanningData,card:Card,ref:Date):WalletPayment {
+  const deadline=computeNextDeadline(card,ref);
+  const rows=computeMonthlyPlanning(data,deadline.due).obligations.filter(row=>row.credit&&row.cardId===card.id&&row.date===isoOf(deadline.due));
+  const payment:WalletPayment={card,...deadline,installments:[],purchases:[],fixed:[],totalCents:0};
+  for(const row of rows){
+    payment.totalCents+=row.amountCents;
+    if(row.statement){
+      payment.statement={amountCents:row.amountCents,...(row.statement.observedOn?{observedOn:row.statement.observedOn}:{})};
+      continue;
+    }
+    const charge={id:`${row.id}:${row.installment?.n??row.chargeDate}`,description:row.description,date:parseIsoDay(row.chargeDate),cents:row.amountCents,...(row.installment?{installment:row.installment}:{})};
+    if(row.installment)payment.installments.push(charge);
+    else if(row.estimated)payment.fixed.push(charge);
+    else payment.purchases.push(charge);
+  }
+  return payment;
 }
 
 function firstHalf(date: string) {
   return Number(date.slice(8,10)) <= 15;
 }
 
-export function computeMonthlyPlanning(data: PlanningData, refDate: Date) {
-  const obligations = obligationsForMonth(data, refDate, true);
+function reconcileManualPayments(data:PlanningData,ref:Date,rows:Obligation[]) {
+  const month=monthOf(ref);
+  const entries=data.cashFlow?.entries.filter(e=>e.kind==="payment"&&e.month===month&&
+    (!data.currency||(e.currency??data.cashFlow?.snapshot?.currency??data.currency)===data.currency))??[];
+  for(const entry of entries){
+    const date=entry.date??`${month}-${entry.half===1?"01":"16"}`;
+    const exact=rows.findIndex(row=>!row.credit&&`payment:${row.id}:${row.date}`===entry.id);
+    if(exact>=0){
+      const original=rows[exact]!;
+      if(original.estimated) rows[exact]={...original,date,chargeDate:date,amountCents:entry.amountCents??0,description:entry.label,manualPayment:entry,fixed:true};
+      continue;
+    }
+    if(entry.id.startsWith("payment:"))continue;
+    const existing=rows.findIndex(row=>!row.credit&&!row.manualPayment&&row.amountCents===entry.amountCents&&normal(row.description)===normal(entry.label)&&
+      (entry.date?row.date===entry.date:(firstHalf(row.date)?1:2)===entry.half));
+    if(existing>=0){
+      rows[existing]={...rows[existing]!,fixed:true,manualPayment:entry};
+      continue;
+    }
+    rows.push({id:entry.id,date,chargeDate:date,description:entry.label,amountCents:entry.amountCents??0,credit:false,fixed:true,estimated:true,manualPayment:entry});
+  }
+  return rows;
+}
+
+export function computeMonthlyPlanning(data: PlanningData, refDate: Date, includeManualPayments=true) {
+  const reconciled = reconcileObligations(data,refDate,obligationsForMonth(data, refDate, true));
+  const obligations = includeManualPayments?reconcileManualPayments(data,refDate,reconciled):reconciled;
   const spentByCard = new Map<string, number>();
   const estimatedByCard = new Map<string, number>();
   let firstCents = 0;
   let secondCents = 0;
+  let pendingAmounts = 0;
   const creditIds = new Set(data.cards.filter(card => card.cardType === "credit").map(card => card.id));
   for (const event of obligations) {
     if (event.cardId && (!event.estimated || creditIds.has(event.cardId))) {
@@ -138,6 +247,7 @@ export function computeMonthlyPlanning(data: PlanningData, refDate: Date) {
       if (event.estimated) estimatedByCard.set(event.cardId, (estimatedByCard.get(event.cardId) ?? 0) + event.amountCents);
     }
     if (!event.credit && !event.fixed) continue;
+    if(event.manualPayment?.amountCents===null)pendingAmounts++;
     if (firstHalf(event.date)) firstCents += event.amountCents;
     else secondCents += event.amountCents;
   }
@@ -151,7 +261,7 @@ export function computeMonthlyPlanning(data: PlanningData, refDate: Date) {
       percent: limitCents !== null && limitCents > 0 ? spentCents / limitCents * 100 : null,
     }];
   }));
-  return { cardBudgets, obligations, payments:{firstCents,secondCents,totalCents:firstCents+secondCents} };
+  return { cardBudgets, obligations, payments:{firstCents,secondCents,totalCents:firstCents+secondCents,...(pendingAmounts?{pendingAmounts}:{})} };
 }
 
 export function generateIncomeEvents(schedule: IncomeSchedule | undefined, refDate: Date) {
@@ -174,9 +284,13 @@ export function generateIncomeEvents(schedule: IncomeSchedule | undefined, refDa
   }));
 }
 
-export function computeProjectedBalance(schedule: IncomeSchedule | undefined, obligations: Obligation[], refDate: Date) {
-  if (!schedule) return null;
-  const incomes = generateIncomeEvents(schedule, refDate);
+export function computeProjectedBalance(schedule: IncomeSchedule | undefined, obligations: Obligation[], refDate: Date, flow?:CashFlow) {
+  if (!schedule && !flow?.entries.some(e=>e.kind==="income"&&e.month===monthOf(refDate))) return null;
+  const byDate=new Map(generateIncomeEvents(schedule,refDate).map(e=>[e.date,e]));
+  for(const entry of flow?.entries??[]){
+    if(entry.kind==="income"&&entry.month===monthOf(refDate)&&entry.date&&entry.amountCents!==null) byDate.set(entry.date,{date:entry.date,amountCents:entry.amountCents});
+  }
+  const incomes=[...byDate.values()];
   const total = (events: {amountCents:number}[]) => events.reduce((sum,e)=>sum+e.amountCents,0);
   const incomeCents = total(incomes);
   const obligationsCents = total(obligations);
