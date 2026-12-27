@@ -33,7 +33,7 @@ export function CashFlowSection({date}:{date:Date}) {
   const flow = settings.cashFlow ?? emptyFlow;
   const currency = settings.currency;
   const money = (cents:number) => formatCurrency(cents,currency);
-  const result = computeCashFlow({cards,transactions,fixedPayments,currency},settings.incomeSchedule,flow,month,half);
+  const result = computeCashFlow({cards:cards.filter(card=>!card.currency||card.currency===currency),transactions,fixedPayments,currency},settings.incomeSchedule,flow,month,half);
   const bounds = periodBounds(month,half);
   const today = isoOf(referenceDate());
   const snapshotMatches = flow.snapshot?.currency === currency;
@@ -85,7 +85,7 @@ export function CashFlowSection({date}:{date:Date}) {
               <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-inset text-muted"><Icon className="size-5" aria-hidden /></span>
               <div className="min-w-0 flex-1">
                 <p className="break-words font-semibold text-ink">{row.label}</p>
-                <p className="text-xs text-muted">{row.undated?'Sin fecha · reservado':labelDate(row.date)} · {row.amountCents===null?'Importe pendiente':row.source==='estimated'?(row.kind==='card' && row.amountCents===0?'Sin cargos registrados':'Estimado'):row.source==='manual'?'Importe confirmado':'Registrado'}</p>
+                <p className="text-xs text-muted">{row.overdue?'Pago vencido · reservado':row.undated?'Sin fecha · reservado':labelDate(row.date)} · {row.amountCents===null?'Importe pendiente':row.source==='estimated'?(row.kind==='card' && row.amountCents===0?'Sin cargos registrados':'Estimado'):row.source==='manual'?'Importe confirmado':'Registrado'}</p>
                 {editable && <button type="button" className="min-h-9 text-xs font-semibold text-primary" onClick={()=>editRow(row)} aria-label={`Ajustar ${row.label}`}>Ajustar</button>}
               </div>
               <div className="max-w-[42%] shrink-0 text-right tabular-nums">

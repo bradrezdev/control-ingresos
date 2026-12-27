@@ -1,4 +1,5 @@
-import { computeMsiSchedule, getCurrentMsiInstallment } from "@/engine/msi";
+import { getCurrentMsiInstallment } from "@/engine/msi";
+import { computeDueMsiInstallments, isoOf, referenceDate as walletReferenceDate } from "@/engine/wallet";
 import { toIsoDateString } from "@/lib/date/format";
 import type { Card } from "@/db/schemas/card";
 import type { Transaction } from "@/db/schemas/transaction";
@@ -9,6 +10,7 @@ export interface FilterTransactionsInput {
   cards: Card[];
   monthIso: string;
   filters: FilterState;
+  currency?: string;
 }
 
 function monthBounds(monthIso: string): { fromDate: string; toDate: string; referenceDate: Date } {
@@ -17,7 +19,7 @@ function monthBounds(monthIso: string): { fromDate: string; toDate: string; refe
   const month = Number(monthStr);
   const start = new Date(year, month - 1, 1);
   const end = new Date(year, month, 0);
-  return { fromDate: toIsoDateString(start), toDate: toIsoDateString(end), referenceDate: end };
+  return { fromDate: toIsoDateString(start), toDate: toIsoDateString(end), referenceDate: new Date(Date.UTC(year,month,0)) };
 }
 
 function matchesSearch(tx: Transaction, cards: Map<string, Card>, query: string): boolean {
@@ -28,7 +30,7 @@ function matchesSearch(tx: Transaction, cards: Map<string, Card>, query: string)
 }
 
 export function filterTransactions(input: FilterTransactionsInput): TransactionListItem[] {
-  const { transactions, cards, monthIso, filters } = input;
+  const { transactions, cards, monthIso, filters, currency } = input;
   const cardById = new Map(cards.map((c) => [c.id, c]));
 
   const { fromDate, toDate, referenceDate } =
@@ -36,7 +38,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
       ? {
           fromDate: filters.advanced.fromDate,
           toDate: filters.advanced.toDate,
-          referenceDate: new Date(),
+          referenceDate: walletReferenceDate(),
         }
       : monthBounds(monthIso);
 
@@ -45,6 +47,7 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
   const items: TransactionListItem[] = [];
 
   for (const tx of transactions) {
+    if (currency && tx.currency!==currency) continue;
     // Advanced: card
     if (filters.advanced.cardId) {
       const txCardId = "cardId" in tx ? tx.cardId : undefined;
@@ -101,17 +104,17 @@ export function filterTransactions(input: FilterTransactionsInput): TransactionL
           installmentTotal: tx.msiMonths,
         });
       } else {
-        const schedule = computeMsiSchedule(tx, new Date());
-        for (const [i, entry] of schedule.entries()) {
-          const entryMonthIso = `${entry.year}-${String(entry.month).padStart(2, "0")}`;
-          const displayDate = `${entryMonthIso}-01`;
+        const card = cardById.get(tx.cardId);
+        const schedule = computeDueMsiInstallments(tx,card);
+        for (const entry of schedule) {
+          const displayDate = isoOf(entry.date);
           if (!inRange(displayDate)) continue;
           items.push({
-            id: `${tx.id}#${i + 1}`,
+            id: `${tx.id}#${entry.n}`,
             tx,
             displayDate,
-            displayAmount: -entry.amount,
-            installmentIndex: i + 1,
+            displayAmount: -entry.cents,
+            installmentIndex: entry.n,
             installmentTotal: tx.msiMonths,
           });
         }

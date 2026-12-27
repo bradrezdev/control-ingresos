@@ -39,7 +39,7 @@ export function Cards(): React.JSX.Element {
         onSelectCard={selectCard}
         onOpenEdit={(cardId) => navigate(`/cards?sheet=edit&id=${cardId}`)}
         onOpenPayment={(payment) =>
-          navigate(`/cards?sheet=payment&id=${payment.card.id}`)
+          navigate(`/cards?sheet=payment&id=${payment.card.id}&due=${payment.due.toISOString().slice(0,10)}`)
         }
         onOpenCard={(cardId) => navigate(`/cards?sheet=card&id=${cardId}`)}
         onOpenMenu={(cardId) => navigate(`/cards?sheet=menu&id=${cardId}`)}

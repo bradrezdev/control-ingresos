@@ -142,7 +142,7 @@ describe("computeDashboardSummary", () => {
     expect(summary.activeCards[0]?.budget.availableCents).toBe(300_000);
     expect(summary.payments).toEqual({firstCents:1_190_000,secondCents:100_000,totalCents:1_290_000});
     expect(summary.balance?.obligationsCents).toBe(1_290_000);
-    expect(summary.balance?.balanceCents).toBe(210_000);
+    expect(summary.balance?.balanceCents).toBe(260_000);
   });
 
   it.each([
@@ -187,7 +187,7 @@ describe("computeDashboardSummary", () => {
     const summary = computeDashboardSummary({...data,cards:[{...cards[0]!,archived:true},...cards.slice(1)]}, "current", {today});
     expect(summary.activeCards.map(({card})=>card.bank)).toEqual(["Mercado Pago","Débito BBVA"]);
     expect(summary.payments.totalCents).toBe(1_290_000);
-    expect(summary.urgentPayment).toBeNull();
+    expect(summary.urgentPayment).toMatchObject({bank:"PLATA",amountCents:100_000});
   });
 
   it("summarises MSI debt by tenure and computes percent relative to the largest", () => {

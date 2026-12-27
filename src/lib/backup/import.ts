@@ -16,6 +16,7 @@
  * and lacked `cardType` on cards; they are rejected at the schema layer
  * by `BackupPayloadSchema.parse`.
  */
+import { stampLegacyCurrency } from "@/db/repositories/settings";
 import { db } from "@/db/database";
 import {
   BACKUP_VERSION,
@@ -88,6 +89,16 @@ export async function parseBackupFile(file: File | Blob): Promise<BackupPayload>
     );
   }
 
+  // Legacy v3 exports may contain ISO timestamps in date-only columns.
+  if(raw && typeof raw==="object"&&"data" in raw&&raw.data&&typeof raw.data==="object"&&"transactions" in raw.data&&Array.isArray(raw.data.transactions)){
+    for(const tx of raw.data.transactions){
+      if(!tx||typeof tx!=="object")continue;
+      for(const key of ["date","msiStartDate"]){
+        const value=tx[key];
+        if(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}T/.test(value)&&Number.isFinite(Date.parse(value)))tx[key]=normalizeToDateString(value);
+      }
+    }
+  }
   const parsed = BackupPayloadSchema.parse(raw);
   if (parsed.version > BACKUP_VERSION) {
     throw new BackupVersionError(parsed.version, BACKUP_VERSION);
@@ -165,6 +176,10 @@ export async function importBackup(
         return;
       }
 
+      // Preserve implicit legacy currency if merging a backup that switches
+      // the global settings currency. Incoming legacy rows follow that backup.
+      const previousCurrency=(await db.settings.get("singleton"))?.currency??"MXN";
+      if(validated.data.settings&&validated.data.settings.currency!==previousCurrency)await stampLegacyCurrency(previousCurrency);
       // merge: upsert by id; backup wins.
       for (const tx of validated.data.transactions) {
         const existed = await db.transactions.get(tx.id);

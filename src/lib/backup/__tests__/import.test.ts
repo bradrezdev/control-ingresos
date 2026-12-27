@@ -64,6 +64,12 @@ describe("parseBackupFile", () => {
     expect(result.version).toBe(BACKUP_VERSION);
   });
 
+  it("normalizes valid legacy timestamps before validating a v3 backup",async()=>{
+    const payload={version:BACKUP_VERSION,exportedAt:NOW.toISOString(),appName:APP,data:{cards:[],fixedPayments:[],transactions:[{id:crypto.randomUUID(),type:"income",amount:1200,currency:"MXN",description:"Ingreso",date:"2026-06-05T00:00:00.000Z",paymentMethod:"cash"}]}};
+    const parsed=await parseBackupFile(makeFile(payload));
+    expect(parsed.data.transactions[0]?.date).toBe("2026-06-05");
+  });
+
   it("rejects non-JSON content", async () => {
     const file = new File(["not-json-at-all{"], "broken.json");
     await expect(parseBackupFile(file)).rejects.toThrow(/JSON válido/);

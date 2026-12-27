@@ -27,6 +27,7 @@ import type { CardInput } from "@/db/schemas";
 import type { WalletView } from "./wallet";
 import { ArchiveCardConfirm } from "./sheets/ArchiveCardConfirm";
 import { ArchivedCardsSheet } from "./sheets/ArchivedCardsSheet";
+import { MsiPlanSheet } from "./sheets/MsiPlanSheet";
 import { CardStatementEditor } from "./sheets/CardStatementEditor";
 import { CardDetailSheet } from "./sheets/CardDetailSheet";
 import { CardFormSheet } from "./sheets/CardFormSheet";
@@ -61,6 +62,7 @@ export function CardsSheets({
 
   const sheet = params.get("sheet");
   const id = params.get("id");
+  const paymentDue=params.get("due");
   const rawTab = params.get("tab");
   const tab: CardTab = isCardTab(rawTab) ? rawTab : "resumen";
 
@@ -77,13 +79,13 @@ export function CardsSheets({
   );
 
   const close = useCallback(
-    () => updateParams({ sheet: null, id: null, tab: null }),
+    () => updateParams({ sheet: null, id: null, tab: null,due:null,month:null }),
     [updateParams],
   );
 
   const openSheet = useCallback(
     (next: Record<string, string | null>) =>
-      updateParams({ sheet: null, id: null, tab: null, ...next }),
+      updateParams({ sheet: null, id: null, tab: null,due:null,month:null, ...next }),
     [updateParams],
   );
 
@@ -96,9 +98,9 @@ export function CardsSheets({
   const cardTransactions = useMemo(
     () =>
       (transactions ?? []).filter(
-        (tx) => "cardId" in tx && tx.cardId === id,
+        (tx) => "cardId" in tx && tx.cardId === id && tx.currency===view.currency,
       ),
-    [transactions, id],
+    [transactions, id, view.currency],
   );
 
   const plans = useMemo(() => {
@@ -107,13 +109,22 @@ export function CardsSheets({
   }, [card, cardTransactions]);
 
   const payment = useMemo(
-    () => view.payments.find((item) => item.card.id === id) ?? null,
-    [view, id],
+    () => view.payments.find((item) => item.card.id === id&&(!paymentDue||isoOf(item.due)===paymentDue)) ?? null,
+    [view, id,paymentDue],
   );
 
   if (sheet === null) return null;
 
   switch (sheet) {
+    case "plan": {
+      const tx=transactions?.find(t=>t.id===id&&t.type==="expense_msi");
+      if(!tx||tx.type!=="expense_msi")return null;
+      const planCard=[...activeCards,...archivedCards].find(c=>c.id===tx.cardId);
+      if(!planCard||planCard.cardType!=="credit")return null;
+      const month=params.get("month");
+      const reference=month&&/^\d{4}-(0[1-9]|1[0-2])$/.test(month)?parseIsoDay(`${month}-01`):referenceDate();
+      return <MsiPlanSheet transaction={tx} card={planCard} reference={reference} close={close} openCard={()=>openSheet({sheet:"card",id:planCard.id,tab:"msi"})}/>;
+    }
     case "reconcile": {
       if(!card || card.cardType!=="credit") return null;
       const due=params.get("due");
@@ -157,6 +168,7 @@ export function CardsSheets({
           currency={view.currency}
           onClose={close}
           onOpenCard={() => openSheet({ sheet: "card", id: payment.card.id, tab: "resumen" })}
+          onReconcile={()=>openSheet({sheet:"reconcile",id:payment.card.id,due:isoOf(payment.due)})}
         />
       );
 

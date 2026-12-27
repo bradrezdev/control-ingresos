@@ -165,7 +165,7 @@ function ResumenTab({
 
       {payment ? (
         <div className="mt-2 flex items-baseline justify-between gap-3">
-          <span className="text-aux text-muted">Pago previsto</span>
+          <span className="text-aux text-muted">{payment.daysLeft<0?"Pago vencido":payment.statement&&!payment.statement.observedOn?"Pago confirmado":"Pago previsto"}</span>
           <span className="flex shrink-0 flex-col items-end">
             <b className="text-lg font-bold tabular-nums text-ink">
               {formatCurrency(payment.totalCents, currency)}

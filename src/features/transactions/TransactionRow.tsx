@@ -51,7 +51,7 @@ export function TransactionRow({
         <div className="flex flex-col items-end gap-0.5">
           <Amount
             cents={displayAmount}
-            currency={currency}
+            currency={tx.currency || currency}
             sign={isIncome ? "positive" : "negative"}
             {...(isIncome ? { prefix: "+" as const } : {})}
             className={`text-body font-bold ${isIncome ? "text-positive" : "text-ink"}`}

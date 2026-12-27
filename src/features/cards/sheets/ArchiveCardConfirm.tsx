@@ -25,9 +25,7 @@ export function ArchiveCardConfirm({
     <Sheet open onClose={onClose} title={`¿Quitar ${card.bank}?`}>
       <div className="flex flex-col gap-5">
         <p className="text-body text-muted">
-          La tarjeta dejará de aparecer en tu cartera y sus importes saldrán
-          de los totales. Conservarás sus movimientos en el historial y sus
-          reglas de pagos fijos. Puedes restaurarla después.
+          La tarjeta dejará de aparecer en tu cartera. Sus deudas, movimientos y pagos fijos se conservarán y seguirán incluidos en los compromisos. Puedes restaurarla después.
         </p>
 
         <div className="flex flex-col gap-2 sm:flex-row">

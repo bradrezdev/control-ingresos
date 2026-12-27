@@ -53,13 +53,20 @@ export const CashFlowEntrySchema = z.object({
 export const CashFlowSchema = z.object({
   snapshot: z.object({ date: z.iso.date(), amountCents: z.int(), currency: z.string().length(3) }).optional(),
   entries: z.array(CashFlowEntrySchema).default([]),
+}).superRefine((flow,ctx)=>{
+  const ids=new Set<string>(),keys=new Set<string>();
+  flow.entries.forEach((entry,index)=>{
+    const key=entry.kind==="card"?`card:${entry.cardId}:${entry.date}:${entry.currency??flow.snapshot?.currency??""}`:entry.kind==="income"?`income:${entry.date}`:null;
+    if(ids.has(entry.id)||(key&&keys.has(key)))ctx.addIssue({code:"custom",path:["entries",index],message:"Ajuste de flujo duplicado"});
+    ids.add(entry.id);if(key)keys.add(key);
+  });
 });
 export type CashFlowEntry = z.infer<typeof CashFlowEntrySchema>;
 export type CashFlow = z.infer<typeof CashFlowSchema>;
 
 export const SettingsSchema = z.object({
   id: z.literal(SETTINGS_SINGLETON_ID),
-  monthlyLimit: z.number().nonnegative(),
+  monthlyLimit: z.int().nonnegative(),
   currency: z.string().length(3).default('MXN'),
   incomeSchedule: IncomeScheduleSchema.optional(),
   cashFlow: CashFlowSchema.optional(),

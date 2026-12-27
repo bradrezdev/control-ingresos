@@ -11,6 +11,7 @@ export interface AdvancedFiltersProps {
 }
 
 export function AdvancedFilters({ filters, onChange, onApply, onClear }: AdvancedFiltersProps): React.JSX.Element {
+  const rangeInvalid=!!filters.fromDate&&!!filters.toDate&&filters.fromDate>filters.toDate;
   const hasActive = filters.cardId !== "" || filters.category !== "" || filters.fromDate !== "" || filters.toDate !== "";
 
   return (
@@ -18,7 +19,7 @@ export function AdvancedFilters({ filters, onChange, onApply, onClear }: Advance
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onApply();
+        if(!rangeInvalid)onApply();
       }}
     >
       <div className="flex flex-col gap-1.5">
@@ -29,6 +30,7 @@ export function AdvancedFilters({ filters, onChange, onApply, onClear }: Advance
           id="filter-card"
           value={filters.cardId}
           onChange={(cardId) => onChange({ ...filters, cardId })}
+          allowEmpty
           placeholder="Todas las cuentas"
           aria-label="Tarjeta o cuenta"
         />
@@ -75,13 +77,14 @@ export function AdvancedFilters({ filters, onChange, onApply, onClear }: Advance
             />
           </div>
         </div>
+        {rangeInvalid&&<p role="alert" className="text-xs text-danger">La fecha inicial debe ser igual o anterior a la final.</p>}
       </fieldset>
 
       <div className="flex gap-3 pt-2">
         <Button type="button" variant="ghost" onClick={onClear} disabled={!hasActive} className="flex-1">
           Limpiar filtros
         </Button>
-        <Button type="submit" variant="primary" className="flex-1">
+        <Button type="submit" variant="primary" className="flex-1" disabled={rangeInvalid}>
           Aplicar
         </Button>
       </div>

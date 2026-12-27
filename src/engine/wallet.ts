@@ -24,6 +24,7 @@
  * Sin React, sin Dexie, sin DOM.
  */
 import { paymentDateForCut } from './cycle';
+import { getMsiInstallmentAmount } from './msi';
 import type { Card, FixedPayment, Transaction } from '@/db/schemas';
 import { isFixedPaymentDueThisMonth } from './fixedPayments';
 
@@ -57,7 +58,7 @@ export function monthOf(date: Date): string {
 
 /** Medianoche UTC a partir de un ISO day (YYYY-MM-DD). */
 export function parseIsoDay(iso: string): Date {
-  const [year, month, day] = iso.split('-').map(Number);
+  const [year, month, day] = iso.slice(0,10).split('-').map(Number);
   return utcDate(year ?? 1970, month ?? 1, day ?? 1);
 }
 
@@ -243,17 +244,12 @@ export function computeMsiInstallments(
   const firstYear = first.getUTCFullYear();
   const firstMonth = first.getUTCMonth() + 1;
 
-  const base = Math.floor(amount / months);
-  const residue = amount % months;
 
   const installments: WalletInstallment[] = [];
   for (let index = 1; index <= months; index += 1) {
     const target = shiftMonth(firstYear, firstMonth, index - 1);
     const day = Math.min(firstDay, daysInMonth(target.year, target.month));
-    let cents = base;
-    if (effectiveRule === 'first' && index === 1) cents += residue;
-    else if (effectiveRule === 'spread' && index <= residue) cents += 1;
-    else if (effectiveRule === 'last' && index === months) cents += residue;
+    const cents=getMsiInstallmentAmount(amount,months,index,effectiveRule);
     installments.push({
       n: index,
       date: utcDate(target.year, target.month, day),
@@ -261,6 +257,23 @@ export function computeMsiInstallments(
     });
   }
   return installments;
+}
+
+/** Resolve the actual payment calendar for a recorded financed purchase.
+ * Existing data stores the intended first payment month. Never map a
+ * legacy date to a deadline before the purchase's own billing cycle.
+ */
+export function computeDueMsiInstallments(tx:Transaction,card:Card|undefined):WalletInstallment[]{
+  const raw=computeMsiInstallments(tx);
+  if(card?.cardType!=="credit"||!raw.length)return raw;
+  const firstMapped=installmentDueDate(card,raw[0]!.date);
+  const earliest=purchaseDueDate(card,parseIsoDay(tx.date.slice(0,10)));
+  const first=+firstMapped<+earliest?earliest:firstMapped;
+  return raw.map((part,index)=>{
+    const target=shiftMonth(first.getUTCFullYear(),first.getUTCMonth()+1,index);
+    const date=utcDate(target.year,target.month,clampDay(first.getUTCDate(),target.year,target.month));
+    return {...part,date:installmentDueDate(card,date)};
+  });
 }
 
 export interface WalletMsiPlan {
@@ -291,14 +304,15 @@ export function computeMsiPlans(
   transactions: Transaction[],
   cardId: string,
   ref: Date,
+  card?: Card,
 ): WalletMsiPlan[] {
   const referenceMonth = monthOf(ref);
   const plans: WalletMsiPlan[] = [];
 
   for (const tx of transactions) {
     if (tx.type !== 'expense_msi') continue;
-    if (tx.cardId !== cardId) continue;
-    const installments = computeMsiInstallments(tx);
+    if (tx.cardId !== cardId || tx.date.slice(0,7)>referenceMonth) continue;
+    const installments = computeDueMsiInstallments(tx,card);
     const pending = installments.filter(
       (installment) => monthOf(installment.date) >= referenceMonth,
     );
@@ -315,7 +329,7 @@ export function computeMsiPlans(
       installmentsLeft: pending.length,
       currentInstallment: first?.n ?? null,
       monthlyCents:
-        installments.find((i) => monthOf(i.date) === referenceMonth)?.cents ?? 0,
+        installments.find((i) => monthOf(i.date) === referenceMonth)?.cents ?? pending[0]?.cents ?? 0,
     });
   }
 
@@ -380,7 +394,7 @@ export function computeCardUsage(
     };
   }
 
-  const plans = computeMsiPlans(transactions, card.id, ref);
+  const plans = computeMsiPlans(transactions, card.id, ref,card);
   const usedByPlans = plans.reduce((sum, plan) => sum + plan.remainingCents, 0);
 
   const refIso = isoOf(ref);
@@ -516,9 +530,9 @@ export function computeExpectedPayment(
   const installments: WalletPaymentCharge[] = [];
   for (const tx of transactions) {
     if (tx.type !== 'expense_msi' || tx.cardId !== card.id) continue;
-    const schedule = computeMsiInstallments(tx);
+    const schedule = computeDueMsiInstallments(tx,card);
     for (const installment of schedule) {
-      if (+installmentDueDate(card, installment.date) !== +deadline.due) continue;
+      if (+installment.date !== +deadline.due) continue;
       installments.push({
         id: `${tx.id}:${installment.n}`,
         description: tx.description,
@@ -548,7 +562,7 @@ export function computeExpectedPayment(
 
   const fixed: WalletPaymentCharge[] = [];
   for (const fp of fixedPayments) {
-    if (fp.cardId !== card.id) continue;
+    if (fp.cardId !== card.id || fp.paymentMethod !== 'credit') continue;
     const months = [
       monthOf(windowStart),
       monthOf(deadline.cut),
@@ -645,7 +659,7 @@ export function computeMsiPurchases(
   const purchases: WalletMsiPurchase[] = [];
   for (const card of cards) {
     if (card.cardType !== 'credit') continue;
-    for (const plan of computeMsiPlans(transactions, card.id, ref)) {
+    for (const plan of computeMsiPlans(transactions, card.id, ref,card)) {
       purchases.push({
         id: plan.id,
         cardId: card.id,

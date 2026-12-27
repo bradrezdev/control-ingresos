@@ -50,6 +50,7 @@ export function computeMonthlySpending(
         tx.amount,
         tx.msiMonths as MsiTenure,
         currentInstallment,
+        tx.msiPlanRule,
       );
     } else {
       // Gasto directo: sí se filtra por tx.date (es la fecha de la compra).
@@ -105,7 +106,7 @@ export function computePaymentForCurrentMonth(
 
   for (const tx of transactions) {
     if (tx.type === 'income') continue;
-    if ('cardId' in tx && tx.cardId !== cardId) continue;
+    if (tx.cardId !== cardId) continue;
 
     const txDate = new Date(tx.date);
     if (tx.type === 'expense') {
@@ -122,6 +123,7 @@ export function computePaymentForCurrentMonth(
         tx.amount,
         tx.msiMonths as MsiTenure,
         currentInstallment,
+        tx.msiPlanRule,
       );
     }
   }

@@ -17,14 +17,14 @@ import { useUiStore } from "@/stores/uiStore";
 import {
   computeMsiPurchases,
   computeMsiTerms,
-  computeNextDeadline,
+  computeNextDeadline, daysBetween, parseIsoDay, isoOf,
   referenceDate,
   type WalletMsiPurchase,
   type WalletPayment,
 } from "@/engine/wallet";
 import type { CashFlow } from "@/db/schemas/settings";
 import type { Card, FixedPayment, Transaction } from "@/db/schemas";
-import { computeMonthlyPlanning, computeCreditCycleBudget, computeReconciledPayment, type CardBudgetResult } from "@/engine/planning";
+import { computeMonthlyPlanning, computeCreditCycleBudget, computeReconciledPayment, cardStatements, type CardBudgetResult } from "@/engine/planning";
 
 /** Modelo de vista de la pantalla Tarjetas. */
 export interface WalletView {
@@ -81,6 +81,7 @@ export function buildWalletView({
   referenceDate: ref,
   selectedCardId, cashFlow,
 }: BuildWalletViewInput): WalletView {
+  cards=cards.filter(card=>!card.currency||card.currency===currency);
   const data={ cards, transactions, fixedPayments, currency, cashFlow };
   const { cardBudgets } = computeMonthlyPlanning(data, ref);
   for(const card of cards.filter(c=>c.cardType==="credit")){
@@ -88,22 +89,30 @@ export function buildWalletView({
     cardBudgets[card.id]=computeCreditCycleBudget(data,card,deadline.due,ref);
   }
   const walletTransactions = transactions.filter((tx) => tx.currency === currency);
-  const payments = cards.filter(c=>c.cardType==="credit").map(c=>computeReconciledPayment(data,c,ref)).filter(p=>p.totalCents>0).sort((a,b)=>+a.due-+b.due);
+  const payments = cards.filter(c=>c.cardType==="credit").map(c=>computeReconciledPayment(data,c,ref)).filter(p=>p.totalCents>0);
+  for(const entry of cardStatements(data)){
+    const c=cards.find(card=>card.id===entry.cardId&&card.cardType==="credit");
+    if(!c||entry.observedOn||!entry.date||entry.date>=isoOf(ref)||!(entry.amountCents??0))continue;
+    const payment=computeReconciledPayment(data,c,parseIsoDay(entry.date));
+    if(isoOf(payment.due)===entry.date)payments.push({...payment,daysLeft:daysBetween(ref,payment.due)});
+  }
+  payments.sort((a,b)=>+a.due-+b.due);
   const purchases = computeMsiPurchases(cards, walletTransactions, ref);
 
   const active = selectedCardId
     ? cards.find((card) => card.id === selectedCardId)
     : undefined;
-  const selected = active ?? cards[0] ?? null;
+  const visible = cards.filter(card=>!card.archived);
+  const selected = active && !active.archived ? active : visible[0] ?? null;
   return {
     currency,
     referenceDate: ref,
-    cards,
+    cards:visible,
     cardBudgets,
     payments,
     purchases,
     terms: computeMsiTerms(purchases),
-    archived: [],
+    archived:cards.filter(c=>c.archived),
     selectedCardId: selected?.id ?? null,
   };
 }
@@ -137,9 +146,8 @@ export function useWalletView(): UseWalletViewResult {
     }
     try {
       const ref = referenceDate();
-      const active = cards.filter((card) => card.archived !== true);
       const built = buildWalletView({
-        cards: active,
+        cards,
         transactions,
         fixedPayments,
         currency: settings.currency,
@@ -151,7 +159,6 @@ export function useWalletView(): UseWalletViewResult {
         status: "ready",
         view: {
           ...built,
-          archived: cards.filter((card) => card.archived === true),
         },
       } as const;
     } catch (cause) {

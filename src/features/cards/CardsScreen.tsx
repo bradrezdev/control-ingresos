@@ -65,7 +65,7 @@ export function CardsScreen({
   onOpenArchived,
   onOpenAllPurchases,
 }: CardsScreenProps): React.JSX.Element {
-  const alert = view.payments.find((payment) => payment.daysLeft >= 0 && payment.daysLeft <= 5) ?? null;
+  const alert = view.payments.find((payment) => payment.daysLeft <= 5) ?? null;
   const surface = "min-w-0 border border-border-subtle p-4 sm:p-5";
 
   return (
@@ -185,7 +185,7 @@ export function CardsScreen({
         />
       ) : null}
 
-      {view.cards.length > 0 ? (
+      {view.cards.length > 0 || view.payments.length>0 || view.purchases.length>0 ? (
         <>
           <PaperCard className={surface}>
             <SectionHeading title="Próximos pagos" />

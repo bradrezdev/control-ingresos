@@ -179,10 +179,10 @@ describe("filterTransactions", () => {
     expect(items.every((i) => i.displayDate >= "2026-11-01" && i.displayDate <= "2026-11-30")).toBe(true);
   });
   it.each(["all","income","expense","expense_msi"] as const)("supports open-ended date filters (%s)",quick=>{
-    const from=filterTransactions({transactions,cards:[card],monthIso:"2026-12",filters:{...EMPTY_FILTER_STATE,quick,advanced:{...EMPTY_FILTER_STATE.advanced,fromDate:"2026-11-01"}}});
+    const from=filterTransactions({transactions,cards:[card],monthIso:"2026-12",filters:{...EMPTY_FILTER_STATE,quick,msiView:"purchase",advanced:{...EMPTY_FILTER_STATE.advanced,fromDate:"2026-11-01"}}});
     expect(from.length).toBeGreaterThan(0);
     expect(from.every(row=>row.displayDate>="2026-11-01")).toBe(true);
-    const to=filterTransactions({transactions,cards:[card],monthIso:"2026-12",filters:{...EMPTY_FILTER_STATE,quick,advanced:{...EMPTY_FILTER_STATE.advanced,toDate:"2026-11-05"}}});
+    const to=filterTransactions({transactions,cards:[card],monthIso:"2026-12",filters:{...EMPTY_FILTER_STATE,quick,msiView:"purchase",advanced:{...EMPTY_FILTER_STATE.advanced,toDate:"2026-11-05"}}});
     expect(to.length).toBeGreaterThan(0);
     expect(to.every(row=>row.displayDate<="2026-11-05")).toBe(true);
   });
@@ -190,7 +190,7 @@ describe("filterTransactions", () => {
     const from=filterTransactions({transactions,cards:[card],monthIso:"2026-12",filters:{...EMPTY_FILTER_STATE,quick:"expense_msi",msiView:"installment",advanced:{...EMPTY_FILTER_STATE.advanced,fromDate:"2026-12-01"}}});
     expect(from).toHaveLength(11);
     const to=filterTransactions({transactions,cards:[card],monthIso:"2026-12",filters:{...EMPTY_FILTER_STATE,quick:"expense_msi",msiView:"installment",advanced:{...EMPTY_FILTER_STATE.advanced,toDate:"2026-12-01"}}});
-    expect(to).toHaveLength(2);
+    expect(to).toHaveLength(1);
   });
 
 });

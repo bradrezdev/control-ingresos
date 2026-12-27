@@ -30,13 +30,14 @@ export type { CardSkin };
 export const CardSchema = z
   .object({
     id: z.uuid(),
+    currency: z.string().length(3).optional(),
     bank: z.string().min(1).max(60),
     holderName: z.string().min(1).max(80),
     cardType: z.enum(['debit', 'credit']).default('credit'),
     cutDay: z.number().int().min(1).max(31).optional(),
     paymentDay: z.int().min(1).max(31).optional(),
     daysToPayAfterCut: z.number().int().min(1).max(90).optional(),
-    creditLimit: z.number().positive().optional(),
+    creditLimit: z.int().positive().optional(),
     // Independent personal budget. Undefined means no budget; zero is valid.
     monthlySpendingLimit: z.int().nonnegative().optional(),
     priority: z.number().int().default(0),
@@ -46,8 +47,8 @@ export const CardSchema = z
      */
     skin: z.enum(CARD_SKINS).optional(),
     /**
-     * Tarjeta archivada: deja de aparecer en la cartera y sale de los
-     * totales, pero conserva sus movimientos y sus reglas de pagos fijos.
+     * Tarjeta archivada: deja de aparecer en la cartera, pero conserva sus
+     * deudas, movimientos y reglas de pagos fijos.
      * Ausente = activa.
      */
     archived: z.boolean().optional(),

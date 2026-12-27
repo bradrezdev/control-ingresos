@@ -146,6 +146,7 @@ function MonthTotalCard({ summary }: { summary: FixedPaymentsSummary }): React.J
         ) : null}
       </div>
       <p className="mt-4 text-aux text-hero-dim">{note}</p>
+      <p className="mt-1 text-xs text-hero-dim">Importe de los cargos programados; consulta el flujo de efectivo para sus vencimientos.</p>
     </HeroCard>
   );
 }

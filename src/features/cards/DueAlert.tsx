@@ -22,6 +22,7 @@ export interface DueAlertProps {
 
 /** "Hoy" / "Mañana" / "En N días". */
 export function dueStateLabel(daysLeft: number): string {
+  if(daysLeft<0)return `Vencido hace ${-daysLeft} día${daysLeft===-1?"":"s"}`;
   if (daysLeft === 0) return "Hoy";
   if (daysLeft === 1) return "Mañana";
   return `En ${daysLeft} días`;
