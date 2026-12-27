@@ -210,7 +210,7 @@ export function computeDashboardSummary(
     lastDay:getDaysInMonth(refDate),
     activeCards,
     payments:planning.payments,
-    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef,settings.cashFlow?.snapshot?.currency===settings.currency?settings.cashFlow:undefined,transactions,settings.currency),
+    balance:computeProjectedBalance(settings.incomeSchedule,planning.obligations,engineRef,settings.cashFlow,transactions,settings.currency),
     categoryAverages:computeCategoryAverages(dataForPlanning,engineToday),
     urgentPayment,
     msiTotalDebt: msi.totalDebt,

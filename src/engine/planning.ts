@@ -66,14 +66,14 @@ export function isInternal(category?: string) {
 }
 
 function fixedKey(payment: {paymentMethod: string; cardId?: string | undefined; amount: number; description: string}, date: string) {
-  return JSON.stringify([payment.paymentMethod, payment.cardId ?? null, date, payment.amount, normal(payment.description)]);
+  return JSON.stringify([payment.paymentMethod, payment.cardId ?? null, date, normal(payment.description)]);
 }
 
 function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean): Obligation[] {
   const selected = monthOf(month);
   const cards = new Map(data.cards.map(card => [card.id, card]));
   const rows: Obligation[] = [];
-  const recorded = new Map<string, Array<Obligation | undefined>>();
+  const recorded = new Map<string, Array<{amount:number;obligation:Obligation|undefined}>>();
   for (const tx of data.transactions) {
     if (tx.type === 'income' || isInternal(tx.category) || (data.currency && tx.currency !== data.currency)) continue;
     const card = tx.cardId ? cards.get(tx.cardId) : undefined;
@@ -96,8 +96,8 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
     if (forecasts) {
       const key = fixedKey(tx, tx.date);
       const matches = recorded.get(key);
-      if (matches) matches.push(direct);
-      else recorded.set(key, [direct]);
+      if (matches) matches.push({amount:tx.amount,obligation:direct});
+      else recorded.set(key, [{amount:tx.amount,obligation:direct}]);
     }
   }
   if (!forecasts) return rows;
@@ -135,11 +135,19 @@ function obligationsForMonth(data: PlanningData, month: Date, forecasts: boolean
       const key = fixedKey(payment, iso);
       const matches = recorded.get(key);
       if (matches?.length) {
-        // A matching actual transaction, including a financed purchase,
-        // replaces the entire recurring forecast for that purchase date.
-        const existing = matches.shift();
-        if (existing) existing.fixed = true;
-        continue;
+        // Prefer the exact amount. If there is only one recurring rule
+        // and one actual with the same name/account/date, the actual
+        // amount replaces the forecast (e.g. a variable utility bill).
+        let index=matches.findIndex(match=>match.amount===payment.amount);
+        if(index<0&&matches.length===1&&data.fixedPayments.filter(candidate=>
+          (!data.currency||!candidate.currency||candidate.currency===data.currency)&&
+          isFixedPaymentDueThisMonth(candidate,start)&&Math.min(candidate.paymentDay,days)===day&&
+          fixedKey(candidate,iso)===key).length===1)index=0;
+        if(index>=0){
+          const existing=matches.splice(index,1)[0]?.obligation;
+          if(existing) existing.fixed=true;
+          continue;
+        }
       }
       for(const part of selectedInstallments){
         rows.push({date:isoOf(part.date),chargeDate:iso,id:term===1?payment.id:`${payment.id}:${iso}:${part.n}`,description:payment.description,
@@ -172,7 +180,7 @@ function reconcileObligations(data:PlanningData, ref:Date, rows:Obligation[]) {
     const entry=byKey.get(`${row.cardId}:${row.date}`);
     // Closed statement wins completely. Open snapshot covers already
     // observed charges only, leaving new purchases and future recurring charges.
-    return !entry || (!!entry.observedOn && (row.chargeDate > entry.observedOn || row.id==="purchase-preview"));
+    return !entry || (!!entry.observedOn && (row.chargeDate > entry.observedOn || row.id==="purchase-preview" || (row.chargeDate===entry.observedOn && !row.estimated && !!entry.includedTransactionIds && !entry.includedTransactionIds.includes(row.id))));
   });
   for (const entry of statements) {
     if (!data.cards.some(card=>card.id===entry.cardId && card.cardType==='credit')) continue;
@@ -233,7 +241,12 @@ function reconcileManualPayments(data:PlanningData,ref:Date,rows:Obligation[]) {
   const entries=data.cashFlow?.entries.filter(e=>e.kind==="payment"&&e.month===month&&
     (!data.currency||(e.currency??data.cashFlow?.snapshot?.currency??data.currency)===data.currency))??[];
   for(const entry of entries){
-    const date=entry.date??`${month}-${entry.half===1?"01":"16"}`;
+    const start=`${month}-${entry.half===1?"01":"16"}`;
+    const snapshot=data.cashFlow?.snapshot;
+    const afterSnapshot=snapshot && (!data.currency || snapshot.currency===data.currency)
+      ? isoOf(shift(parseIsoDay(snapshot.date),1)):start;
+    const date=entry.date??(afterSnapshot.slice(0,7)===month && afterSnapshot>start &&
+      (firstHalf(afterSnapshot)?1:2)===entry.half?afterSnapshot:start);
     const exact=rows.findIndex(row=>!row.credit&&`payment:${row.id}:${row.date}`===entry.id);
     if(exact>=0){
       const original=rows[exact]!;
@@ -241,10 +254,18 @@ function reconcileManualPayments(data:PlanningData,ref:Date,rows:Obligation[]) {
       continue;
     }
     if(entry.id.startsWith("payment:"))continue;
-    const existing=rows.findIndex(row=>!row.credit&&!row.manualPayment&&row.amountCents===entry.amountCents&&normal(row.description)===normal(entry.label)&&
+    const candidates=rows.filter(row=>!row.credit&&!row.manualPayment&&normal(row.description)===normal(entry.label)&&
       (entry.date?row.date===entry.date:(firstHalf(row.date)?1:2)===entry.half));
-    if(existing>=0){
-      rows[existing]={...rows[existing]!,fixed:true,manualPayment:entry};
+    // A uniquely matching registered transaction settles an old calendar
+    // commitment, including an unknown or changed bill amount. Ambiguous
+    // amounts/names remain separate instead of hiding real expenses.
+    const exactMatch=candidates.find(row=>!row.estimated&&row.amountCents===entry.amountCents)
+      ?? candidates.find(row=>row.amountCents===entry.amountCents);
+    const actuals=candidates.filter(row=>!row.estimated);
+    const match=exactMatch??(actuals.length===1&&(entry.amountCents===null||!!entry.date)?actuals[0]:undefined);
+    if(match){
+      const existing=rows.indexOf(match);
+      rows[existing]={...match,fixed:true,manualPayment:entry};
       continue;
     }
     rows.push({id:entry.id,date,chargeDate:date,description:entry.label,amountCents:entry.amountCents??0,credit:false,fixed:true,estimated:true,manualPayment:entry});
@@ -252,9 +273,9 @@ function reconcileManualPayments(data:PlanningData,ref:Date,rows:Obligation[]) {
   return rows;
 }
 
-export function computeMonthlyPlanning(data: PlanningData, refDate: Date, includeManualPayments=true) {
+export function computeMonthlyPlanning(data: PlanningData, refDate: Date) {
   const reconciled = reconcileObligations(data,refDate,obligationsForMonth(data, refDate, true));
-  const obligations = includeManualPayments?reconcileManualPayments(data,refDate,reconciled):reconciled;
+  const obligations = reconcileManualPayments(data,refDate,reconciled);
   const spentByCard = new Map<string, number>();
   const estimatedByCard = new Map<string, number>();
   let firstCents = 0;
@@ -267,7 +288,7 @@ export function computeMonthlyPlanning(data: PlanningData, refDate: Date, includ
       if (event.estimated) estimatedByCard.set(event.cardId, (estimatedByCard.get(event.cardId) ?? 0) + event.amountCents);
     }
     if (!event.credit && !event.fixed) continue;
-    if(event.manualPayment?.amountCents===null)pendingAmounts++;
+    if(event.estimated&&event.manualPayment?.amountCents===null)pendingAmounts++;
     if (firstHalf(event.date)) firstCents += event.amountCents;
     else secondCents += event.amountCents;
   }

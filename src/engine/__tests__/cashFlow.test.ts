@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeCashFlow } from '../cashFlow';
+import { computeCashFlow, computePaymentCalendar } from '../cashFlow';
 import type { CashFlow, IncomeSchedule } from '@/db/schemas/settings';
 import type { Card, FixedPayment, Transaction } from '@/db/schemas';
 import { SettingsSchema } from '@/db/schemas/settings';
@@ -56,4 +56,61 @@ describe('flujo de efectivo',()=>{
     expect(computeCashFlow({...data,currency:'USD'},schedule,base,'2027-01',1)).toBeNull();
     expect(computeCashFlow(data,schedule,base,'2026-12',1)).toBeNull();
   });
+});
+
+describe('calendario derivado de los movimientos',()=>{
+  const tx=(id:string,description:string,date:string,amount:number,method:'cash'|'transfer'|'debit'='cash'):Transaction=>({
+    id,description,date,amount,currency:'MXN',type:'expense',paymentMethod:method,
+    ...(method==='debit'?{cardId:'debit'}:{})
+  });
+  const january='2027-01';
+  it('muestra todos los movimientos incluso sin saldo, y conserva los cargos a crédito en su vencimiento',()=>{
+    const actual={...data,transactions:[credit,tx('cash','Comida','2027-01-03',400),tx('debit','Gasolina','2027-01-04',500,'debit'),tx('transfer','Internet','2027-01-05',600,'transfer'),{id:'salary',description:'Nómina',currency:'MXN',type:'income' as const,amount:210000,date:'2027-01-01',paymentMethod:'transfer' as const}]};
+    const rows=computePaymentCalendar(actual,schedule,{entries:[]},january,1);
+    expect(rows.map(r=>[r.label,r.amountCents])).toEqual([['Nómina',210000],['Alquiler',50000],['Comida',400],['Gasolina',500],['Internet',600],['Tarjeta A',20000]]);
+    expect(computeCashFlow(actual,schedule,{entries:[]},january,1)).toBeNull();
+  });
+  it('se actualiza al registrar, editar y borrar, sin crear registros de calendario',()=>{
+    const initial=computeCashFlow(data,schedule,base,january,1)!;
+    const direct=tx('test','Clases','2027-01-10',2000);
+    const entered={...data,transactions:[...data.transactions,direct]};
+    expect(computeCashFlow(entered,schedule,base,january,1)!.closingCents).toBe(initial.closingCents-2000);
+    expect(computeCashFlow({...entered,transactions:[credit,{...direct,amount:3000}]},schedule,base,january,1)!.closingCents).toBe(initial.closingCents-3000);
+    expect(computePaymentCalendar({...entered,transactions:[credit]},schedule,base,january,1).some(r=>r.transactionId==='test')).toBe(false);
+    expect(base.entries).toHaveLength(0);
+  });
+  it('mantiene el historial visible y no resta dos veces los movimientos incluidos en el saldo',()=>{
+    const included=tx('included','Comida','2027-01-05',4000);
+    const newExpense=tx('new','Gasolina','2027-01-05',1000);
+    const flow:CashFlow={entries:[],snapshot:{date:'2027-01-05',currency:'MXN',amountCents:100000,includedTransactionIds:['included']}};
+    const actual={...data,transactions:[credit,included,newExpense]};
+    expect(computePaymentCalendar(actual,schedule,flow,january,1).map(r=>r.label)).toContain('Comida');
+    const result=computeCashFlow(actual,schedule,flow,january,1)!;
+    expect(result.paymentsCents).toBe(21000);
+    expect(result.closingCents).toBe(79000);
+    expect(result.rows.some(r=>r.transactionId==='included')).toBe(false);
+  });
+  it('concilia el pago antiguo sin importe con el nuevo movimiento y no deja un pendiente duplicado',()=>{
+    const flow:CashFlow={...base,entries:[{id:'old-water',kind:'payment',label:'Agua',amountCents:null,month:january,half:1}]};
+    const actual={...data,transactions:[credit,tx('water','Agua','2027-01-08',12345)]};
+    const rows=computePaymentCalendar(actual,schedule,flow,january,1);
+    expect(rows.filter(r=>r.label==='Agua')).toMatchObject([{amountCents:12345,source:'recorded'}]);
+    const result=computeCashFlow(actual,schedule,flow,january,1)!;
+    expect(result.unknown).toBe(0);
+    expect(result.paymentsCents).toBe(82345);
+  });
+  it('no muestra ajustes de otra moneda y no duplica un pago fijo registrado',()=>{
+    const flow:CashFlow={...base,entries:[{id:'foreign',kind:'payment',month:january,half:1,label:'USD',currency:'USD',amountCents:500}]};
+    const actual={...data,transactions:[credit,tx('rent','Alquiler','2027-01-01',50000)]};
+    const rows=computePaymentCalendar(actual,schedule,flow,january,1);
+    expect(rows.filter(r=>r.label==='Alquiler')).toHaveLength(1);
+    expect(rows.some(r=>r.label==='USD')).toBe(false);
+  });
+});
+
+it('reemplaza una previsión fija por su importe real, aun cuando cambie el precio',()=>{
+  const actual={...data,transactions:[credit,{id:'new-rent',type:'expense' as const,description:'Alquiler',currency:'MXN',paymentMethod:'cash' as const,date:'2027-01-01',amount:52000}]};
+  const rows=computePaymentCalendar(actual,schedule,base,'2027-01',1);
+  expect(rows.filter(r=>r.label==='Alquiler')).toMatchObject([{amountCents:52000,source:'recorded'}]);
+  expect(computeCashFlow(actual,schedule,base,'2027-01',1)!.paymentsCents).toBe(72000);
 });
